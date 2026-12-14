@@ -104,77 +104,77 @@ export const BottleneckOptimizer: React.FC<BottleneckOptimizerProps> = ({
       )}
 
       {/* Before / After Impact Matrix */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
           <div className="text-xs text-slate-500">Tiempo de Ciclo del Sistema</div>
-          <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-sm text-slate-500">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
+            <span className="whitespace-nowrap text-xs text-slate-500">
               {summaryPlan.beforeAnalytics.effectiveSystemCycleSec.toFixed(1)} segundos
             </span>
-            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-lg font-semibold text-slate-900">
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="whitespace-nowrap text-sm font-semibold text-slate-900">
               {summaryPlan.afterAnalytics.effectiveSystemCycleSec.toFixed(1)} segundos
             </span>
           </div>
-          <div className="mt-1 font-mono text-xs font-medium text-emerald-700 tabular-nums">
+          <div className="mt-1.5 font-mono text-xs font-medium text-emerald-700 tabular-nums">
             {cycleGain > 0
               ? `-${cycleGain.toFixed(1)} segundos por unidad`
               : 'Sin reducción adicional'}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+        <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
           <div className="text-xs text-slate-500">
             {addedStationsCount > 0
               ? `Eficiencia Real de la Línea (${summaryPlan.beforeAnalytics.stations.length} a ${summaryPlan.afterAnalytics.stations.length} estaciones · ${summaryPlan.afterAnalytics.totalOperators} personas)`
               : `Eficiencia Real de la Línea (${summaryPlan.afterAnalytics.stations.length} estaciones · ${summaryPlan.afterAnalytics.totalOperators} personas)`}
           </div>
-          <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-sm text-slate-500">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
+            <span className="whitespace-nowrap text-xs text-slate-500">
               {summaryPlan.beforeAnalytics.lineEfficiencyPct.toFixed(1)}%
             </span>
-            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-lg font-semibold text-slate-900">
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="whitespace-nowrap text-sm font-semibold text-slate-900">
               {summaryPlan.afterAnalytics.lineEfficiencyPct.toFixed(1)}%
             </span>
           </div>
-          <div className="mt-1 font-mono text-xs font-medium text-emerald-700 tabular-nums">
+          <div className="mt-1.5 font-mono text-xs font-medium text-emerald-700 tabular-nums">
             {effGain > 0 ? `+${effGain.toFixed(1)} puntos porcentuales` : 'Balance óptimo'}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+        <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
           <div className="text-xs text-slate-500">Cadencia Teórica</div>
-          <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-sm text-slate-500">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
+            <span className="whitespace-nowrap text-xs text-slate-500">
               {summaryPlan.beforeAnalytics.theoreticalThroughputPerHour.toFixed(1)} unidades/hora
             </span>
-            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-lg font-semibold text-slate-900">
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="whitespace-nowrap text-sm font-semibold text-slate-900">
               {summaryPlan.afterAnalytics.theoreticalThroughputPerHour.toFixed(1)} unidades/hora
             </span>
           </div>
-          <div className="mt-1 font-mono text-xs font-medium text-emerald-700 tabular-nums">
+          <div className="mt-1.5 font-mono text-xs font-medium text-emerald-700 tabular-nums">
             {throughputGain > 0
               ? `+${throughputGain.toFixed(1)} motocicletas por hora`
               : 'Estable'}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+        <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
           <div className="text-xs text-slate-500">
             Tiempo de Ocio de la Línea (Segundos y Porcentaje)
           </div>
-          <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-sm text-slate-500">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
+            <span className="whitespace-nowrap text-xs text-slate-500">
               {summaryPlan.beforeAnalytics.totalIdleTimeSec.toFixed(1)} segundos ({summaryPlan.beforeAnalytics.idleTimePct.toFixed(1)}%)
             </span>
-            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-lg font-semibold text-slate-900">
+            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="whitespace-nowrap text-sm font-semibold text-slate-900">
               {summaryPlan.afterAnalytics.totalIdleTimeSec.toFixed(1)} segundos ({summaryPlan.afterAnalytics.idleTimePct.toFixed(1)}%)
             </span>
           </div>
-          <div className="mt-1 font-mono text-xs text-slate-600 tabular-nums">
+          <div className="mt-1.5 font-mono text-xs text-slate-600 tabular-nums">
             Tiempo total de trabajo: {summaryPlan.afterAnalytics.totalWorkContentSec.toFixed(1)} segundos
           </div>
         </div>
