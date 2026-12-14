@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,6 +44,29 @@ interface ReportWorkspaceProps {
   preAppliedSummary: AppliedPreAssemblySummary | null;
   pendingPrintRequest?: boolean;
   onClearPrintRequest?: () => void;
+}
+
+function getPrintablePageDimensionsMm(
+  paper: 'a4' | 'letter',
+  orientation: 'landscape' | 'portrait',
+  marginMm: 6 | 10
+) {
+  const baseW = paper === 'a4' ? 210 : 215.9;
+  const baseH = paper === 'a4' ? 297 : 279.4;
+  const pageW =
+    orientation === 'landscape'
+      ? Math.max(baseW, baseH)
+      : Math.min(baseW, baseH);
+  const pageH =
+    orientation === 'landscape'
+      ? Math.min(baseW, baseH)
+      : Math.max(baseW, baseH);
+  return {
+    pageW,
+    pageH,
+    printableW: pageW - marginMm * 2,
+    printableH: pageH - marginMm * 2,
+  };
 }
 
 interface ReportYamazumiSvgProps {
@@ -477,9 +501,14 @@ export const ReportWorkspace = forwardRef<
       0
     );
 
-    const reportRef = useRef<HTMLElement | null>(null);
+    const sheet1Ref = useRef<HTMLElement | null>(null);
+    const sheet2Ref = useRef<HTMLElement | null>(null);
+    const page1CoreRef = useRef<HTMLDivElement | null>(null);
+    const changesSectionRef = useRef<HTMLElement | null>(null);
+
+    const [splitToTwoPages, setSplitToTwoPages] = useState(false);
     const [showPrintOptions, setShowPrintOptions] = useState(false);
-    const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
+    const [previewPages, setPreviewPages] = useState<string[]>([]);
     const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
     const [isSavingPdf, setIsSavingPdf] = useState(false);
     const [printError, setPrintError] = useState<string | null>(null);
@@ -491,29 +520,137 @@ export const ReportWorkspace = forwardRef<
     );
     const [printMarginMm, setPrintMarginMm] = useState<6 | 10>(6);
 
-    const captureReportPng = useCallback(async () => {
-      const node = reportRef.current;
-      if (!node) return null;
-      return toPng(node, {
-        pixelRatio: 2,
-        backgroundColor: '#ffffff',
-        skipFonts: true,
+    const preChangesCount =
+      preAppliedSummary && preAppliedSummary.changes.length > 0
+        ? preAppliedSummary.changes.length
+        : preEval.transfers.length + (preEval.netMissingPeople > 0 ? 1 : 0);
+
+    const evaluatePageOverflow = useCallback(() => {
+      const sheetEl = sheet1Ref.current;
+      const coreEl = page1CoreRef.current;
+      const changesEl = changesSectionRef.current;
+      if (!sheetEl || !coreEl || !changesEl) return;
+
+      const sheetWidth = sheetEl.clientWidth;
+      const { printableW, printableH } = getPrintablePageDimensionsMm(
+        printPaperFormat,
+        printOrientation,
+        printMarginMm
+      );
+
+      if (sheetWidth >= 900) {
+        const pageCapacityPx = sheetWidth * (printableH / printableW);
+        // Combined natural height if both sections stay on Hoja 1 (p-5 = 40px + space-y-3.5 = 14px)
+        const combinedHeightPx =
+          coreEl.offsetHeight + changesEl.offsetHeight + 54;
+        const shouldSplit = combinedHeightPx > pageCapacityPx;
+        setSplitToTwoPages((prev) => (prev === shouldSplit ? prev : shouldSplit));
+      } else {
+        // Fallback estimate on narrow mobile viewports where desktop 2-col layout collapses
+        const fallbackSplit =
+          printOrientation === 'landscape' &&
+          (optimizerMovesToShow.length > 4 ||
+            preChangesCount > 4 ||
+            preEval.stations.length > 10);
+        setSplitToTwoPages((prev) =>
+          prev === fallbackSplit ? prev : fallbackSplit
+        );
+      }
+    }, [
+      printPaperFormat,
+      printOrientation,
+      printMarginMm,
+      optimizerMovesToShow.length,
+      preChangesCount,
+      preEval.stations.length,
+    ]);
+
+    useLayoutEffect(() => {
+      evaluatePageOverflow();
+      const observer = new ResizeObserver(() => {
+        evaluatePageOverflow();
       });
-    }, []);
+      if (sheet1Ref.current) observer.observe(sheet1Ref.current);
+      if (page1CoreRef.current) observer.observe(page1CoreRef.current);
+      if (changesSectionRef.current) observer.observe(changesSectionRef.current);
+      return () => observer.disconnect();
+    }, [evaluatePageOverflow]);
+
+    const captureReportPages = useCallback(async (): Promise<string[]> => {
+      const pages: string[] = [];
+      if (sheet1Ref.current) {
+        pages.push(
+          await toPng(sheet1Ref.current, {
+            pixelRatio: 2,
+            backgroundColor: '#ffffff',
+            skipFonts: true,
+          })
+        );
+      }
+      if (splitToTwoPages && sheet2Ref.current) {
+        pages.push(
+          await toPng(sheet2Ref.current, {
+            pixelRatio: 2,
+            backgroundColor: '#ffffff',
+            skipFonts: true,
+          })
+        );
+      }
+      return pages;
+    }, [splitToTwoPages]);
+
+    const refreshPrintPreview = useCallback(async () => {
+      setIsGeneratingPreview(true);
+      try {
+        const pages = await captureReportPages();
+        setPreviewPages(pages);
+      } catch {
+        setPreviewPages([]);
+      } finally {
+        setIsGeneratingPreview(false);
+      }
+    }, [captureReportPages]);
 
     const openPrintOptionsScreen = useCallback(async () => {
       setPrintError(null);
       setShowPrintOptions(true);
-      setIsGeneratingPreview(true);
-      try {
-        const dataUrl = await captureReportPng();
-        setPreviewDataUrl(dataUrl);
-      } catch {
-        setPreviewDataUrl(null);
-      } finally {
-        setIsGeneratingPreview(false);
-      }
-    }, [captureReportPng]);
+      await refreshPrintPreview();
+    }, [refreshPrintPreview]);
+
+    useEffect(() => {
+      if (!showPrintOptions) return;
+      let cancelled = false;
+      const rafId = window.requestAnimationFrame(() => {
+        void (async () => {
+          setIsGeneratingPreview(true);
+          try {
+            const pages = await captureReportPages();
+            if (!cancelled) {
+              setPreviewPages(pages);
+            }
+          } catch {
+            if (!cancelled) {
+              setPreviewPages([]);
+            }
+          } finally {
+            if (!cancelled) {
+              setIsGeneratingPreview(false);
+            }
+          }
+        })();
+      });
+      return () => {
+        cancelled = true;
+        window.cancelAnimationFrame(rafId);
+      };
+    }, [
+      showPrintOptions,
+      splitToTwoPages,
+      printOrientation,
+      printPaperFormat,
+      printMarginMm,
+      captureReportPages,
+    ]);
 
     const handlePrint = useCallback(() => {
       let printDialogOpened = false;
@@ -559,8 +696,9 @@ export const ReportWorkspace = forwardRef<
       setIsSavingPdf(true);
       setPrintError(null);
       try {
-        const dataUrl = previewDataUrl ?? (await captureReportPng());
-        if (!dataUrl) {
+        const pages =
+          previewPages.length > 0 ? previewPages : await captureReportPages();
+        if (pages.length === 0) {
           throw new Error('No preview');
         }
 
@@ -575,27 +713,38 @@ export const ReportWorkspace = forwardRef<
         const maxWidth = pageWidth - printMarginMm * 2;
         const maxHeight = pageHeight - printMarginMm * 2;
 
-        const imgProps = pdf.getImageProperties(dataUrl);
-        const scale = Math.min(
-          maxWidth / imgProps.width,
-          maxHeight / imgProps.height
-        );
-        const renderWidth = imgProps.width * scale;
-        const renderHeight = imgProps.height * scale;
-        const offsetX = (pageWidth - renderWidth) / 2;
-        const offsetY = (pageHeight - renderHeight) / 2;
+        pages.forEach((dataUrl, pageIdx) => {
+          if (pageIdx > 0) {
+            pdf.addPage(printPaperFormat, printOrientation);
+          }
 
-        pdf.addImage(
-          dataUrl,
-          'PNG',
-          offsetX,
-          offsetY,
-          renderWidth,
-          renderHeight,
-          undefined,
-          'FAST'
+          const imgProps = pdf.getImageProperties(dataUrl);
+          const scale = Math.min(
+            maxWidth / imgProps.width,
+            maxHeight / imgProps.height
+          );
+          const renderWidth = imgProps.width * scale;
+          const renderHeight = imgProps.height * scale;
+          const offsetX = (pageWidth - renderWidth) / 2;
+          const offsetY = (pageHeight - renderHeight) / 2;
+
+          pdf.addImage(
+            dataUrl,
+            'PNG',
+            offsetX,
+            offsetY,
+            renderWidth,
+            renderHeight,
+            undefined,
+            'FAST'
+          );
+        });
+
+        pdf.save(
+          pages.length > 1
+            ? 'Prologin_Informe_2_Hojas.pdf'
+            : 'Prologin_Informe_1_Hoja.pdf'
         );
-        pdf.save('Prologin_Informe_1_Hoja.pdf');
         setShowPrintOptions(false);
       } catch {
         setPrintError(
@@ -621,37 +770,255 @@ export const ReportWorkspace = forwardRef<
         window.removeEventListener('beforeprint', onBefore);
         if (!opened) {
           setPrintError(
-            'El navegador restringe el diálogo nativo de impresión dentro de esta vista integrada. Usa "Guardar PDF (1 Hoja)" para descargarlo e imprimirlo.'
+            `El navegador restringe el diálogo nativo de impresión dentro de esta vista integrada. Usa "Guardar como PDF (${splitToTwoPages ? '2 Hojas' : '1 Hoja'})" para descargarlo e imprimirlo.`
           );
         }
       }, 150);
     };
 
+    const renderSheetHeader = (pageNumber: number, totalPages: number) => (
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 print:text-base">
+            Informe Integral de Balanceo y Pre-Ensamble
+          </h1>
+          <span className="text-xs text-slate-500 print:text-[11px]">
+            Generado: {generatedLabel}
+          </span>
+          {totalPages > 1 && (
+            <span className="font-mono text-xs font-semibold text-sky-700 tabular-nums print:text-[11px]">
+              · Hoja {pageNumber} de {totalPages}
+            </span>
+          )}
+        </div>
+        <div className="font-mono text-xs text-slate-600 tabular-nums print:text-[11px]">
+          Línea: {analytics.stations.length} est. · {analytics.totalOperators}{' '}
+          pers. · Takt: {settings.taktTimeSec} s · Pre-Ensamble:{' '}
+          {preEval.targetUnits} u. en{' '}
+          {formatDurationVerbose(preEval.targetTimeSec)}
+        </div>
+      </header>
+    );
+
+    const changesSummarySection = (
+      <section
+        ref={changesSectionRef}
+        aria-label="Resumen de cambios aplicados"
+        className="grid grid-cols-1 gap-3 lg:grid-cols-2 print:grid-cols-2 print:gap-2"
+      >
+        {/* Left: Optimizer Results & Applied Changes */}
+        <div className="rounded-lg border border-slate-200 p-3.5 print:p-2">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
+            <h2 className="text-sm font-semibold text-slate-900 print:text-xs">
+              Resultados y Cambios del Optimizador (
+              {optimizerMovesToShow.length})
+            </h2>
+            <span className="font-mono text-[11px] font-medium text-emerald-700 tabular-nums print:text-[10px]">
+              {appliedOptimizerPlan
+                ? 'Plan aplicado'
+                : optimizerMovesToShow.length > 0
+                  ? 'Propuesta pendiente'
+                  : 'Línea equilibrada'}
+            </span>
+          </div>
+
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+            <span>
+              Ciclo:{' '}
+              {optimizerComparisonPlan.beforeAnalytics.effectiveSystemCycleSec.toFixed(
+                1
+              )}
+              s →{' '}
+              <strong className="text-slate-900">
+                {optimizerComparisonPlan.afterAnalytics.effectiveSystemCycleSec.toFixed(
+                  1
+                )}
+                s
+              </strong>{' '}
+              ({optCycleDelta > 0 ? `-${optCycleDelta.toFixed(1)}s` : '0.0s'})
+            </span>
+            <span>
+              Eficiencia:{' '}
+              {optimizerComparisonPlan.beforeAnalytics.lineEfficiencyPct.toFixed(
+                1
+              )}
+              % →{' '}
+              <strong className="text-slate-900">
+                {optimizerComparisonPlan.afterAnalytics.lineEfficiencyPct.toFixed(
+                  1
+                )}
+                %
+              </strong>{' '}
+              (
+              {optEffDelta >= 0
+                ? `+${optEffDelta.toFixed(1)}%`
+                : `${optEffDelta.toFixed(1)}%`}
+              )
+            </span>
+            <span>
+              Ocio:{' '}
+              {optimizerComparisonPlan.beforeAnalytics.totalIdleTimeSec.toFixed(
+                0
+              )}
+              s →{' '}
+              <strong className="text-slate-900">
+                {optimizerComparisonPlan.afterAnalytics.totalIdleTimeSec.toFixed(
+                  0
+                )}
+                s
+              </strong>
+            </span>
+          </div>
+
+          {optimizerMovesToShow.length === 0 ? (
+            <p className="text-xs text-slate-500 print:text-[11px]">
+              La línea principal ya cumple con el Takt objetivo de{' '}
+              {settings.taktTimeSec} segundos sin movimientos pendientes.
+            </p>
+          ) : (
+            <ol
+              className={`gap-x-3 gap-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px] ${
+                optimizerMovesToShow.length > 6
+                  ? 'grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2'
+                  : 'space-y-1'
+              }`}
+            >
+              {optimizerMovesToShow.map((mv, idx) => (
+                <li key={mv.id} className="flex items-start gap-1">
+                  <span className="shrink-0 font-mono text-slate-400 tabular-nums">
+                    {String(idx + 1).padStart(2, '0')}.
+                  </span>
+                  <span className="min-w-0 flex-1">{mv.description}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+
+        {/* Right: Pre-Assembly Results & Applied Changes */}
+        <div className="rounded-lg border border-slate-200 p-3.5 print:p-2">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
+            <h2 className="text-sm font-semibold text-slate-900 print:text-xs">
+              Resultados y Cambios de Pre-Ensamble
+            </h2>
+            <span className="font-mono text-[11px] font-medium text-sky-700 tabular-nums print:text-[10px]">
+              {preAppliedSummary
+                ? `${preAppliedSummary.changes.length} cambios aplicados`
+                : `${preEval.transfers.length} redistribuciones`}
+            </span>
+          </div>
+
+          {preAppliedSummary && preAppliedSummary.changes.length > 0 ? (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+                <span>
+                  Cuello Pre-Ensamble:{' '}
+                  {formatDurationVerbose(preAppliedSummary.beforeMakespanSec)} →{' '}
+                  <strong className="text-emerald-800">
+                    {formatDurationVerbose(preAppliedSummary.afterMakespanSec)}
+                  </strong>
+                </span>
+                <span>
+                  Personal: {preAppliedSummary.beforeTotalPeople} →{' '}
+                  <strong className="text-slate-900">
+                    {preAppliedSummary.afterTotalPeople} pers.
+                  </strong>
+                </span>
+              </div>
+              <ol className="space-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px]">
+                {preAppliedSummary.changes.map((chg, idx) => (
+                  <li
+                    key={`rep-pe-${chg.stationId}-${idx}`}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate">
+                      <span className="font-mono text-emerald-700">
+                        {String(idx + 1).padStart(2, '0')}.
+                      </span>{' '}
+                      <strong className="font-mono">{chg.code}</strong>{' '}
+                      {chg.name}: {chg.beforePeople} → {chg.afterPeople} pers.
+                    </span>
+                    <span
+                      className={`shrink-0 font-mono font-semibold tabular-nums ${
+                        chg.deltaPeople > 0 ? 'text-rose-700' : 'text-sky-700'
+                      }`}
+                    >
+                      {chg.deltaPeople > 0
+                        ? `+${chg.deltaPeople}p`
+                        : `${chg.deltaPeople}p`}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              {!preEval.allStationsMeetTarget && (
+                <p className="font-mono text-[11px] text-rose-700 print:text-[10px]">
+                  Pendiente actual: faltan {preEval.netMissingPeople} pers.
+                  adicionales o {preRedistCount} por redistribuir.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+                Actual: {preEval.totalAssignedPeople} pers. · Requerido:{' '}
+                {preEval.totalRequiredPeople} pers. · Tiempo est.:{' '}
+                <strong
+                  className={
+                    preEval.allStationsMeetTarget
+                      ? 'text-emerald-700'
+                      : 'text-rose-700'
+                  }
+                >
+                  {formatDurationVerbose(preEval.estimatedMakespanSec)}
+                </strong>
+              </div>
+              {preEval.transfers.length === 0 &&
+              preEval.netMissingPeople === 0 ? (
+                <p className="text-xs text-emerald-700 print:text-[11px]">
+                  Todas las estaciones de Pre-Ensamble cumplen el tiempo meta
+                  con su dotación actual.
+                </p>
+              ) : (
+                <ol className="space-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px]">
+                  {preEval.transfers.map((tr, idx) => (
+                    <li key={tr.id}>
+                      <span className="font-mono text-slate-400">
+                        {String(idx + 1).padStart(2, '0')}.
+                      </span>{' '}
+                      Redistribuir {tr.peopleCount}{' '}
+                      {tr.peopleCount === 1 ? 'persona' : 'personas'} de{' '}
+                      <strong className="font-mono">{tr.fromCode}</strong> a{' '}
+                      <strong className="font-mono">{tr.toCode}</strong>
+                    </li>
+                  ))}
+                  {preEval.netMissingPeople > 0 && (
+                    <li className="font-medium text-rose-700">
+                      Falta asignar +{preEval.netMissingPeople}{' '}
+                      {preEval.netMissingPeople === 1
+                        ? 'persona adicional'
+                        : 'personas adicionales'}{' '}
+                      para cumplir {formatDurationVerbose(preEval.targetTimeSec)}
+                      .
+                    </li>
+                  )}
+                </ol>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+
     return (
       <div className="space-y-4">
-        {/* Printable 1-Page Executive Sheet */}
+        {/* Sheet 1: Header + 6 KPIs + Charts (+ Changes when everything fits on 1 page) */}
         <article
-          ref={reportRef}
+          ref={sheet1Ref}
           id="printable-report-sheet"
           className="mx-auto max-w-[1340px] space-y-3.5 rounded-xl border border-slate-300 bg-white p-5 shadow-sm print:space-y-2 print:p-0"
         >
-          {/* Sheet Header */}
-          <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
-            <div className="flex items-baseline gap-3">
-              <h1 className="font-display text-lg font-bold tracking-tight text-slate-900 print:text-base">
-                Informe Integral de Balanceo y Pre-Ensamble
-              </h1>
-              <span className="text-xs text-slate-500 print:text-[11px]">
-                Generado: {generatedLabel}
-              </span>
-            </div>
-            <div className="font-mono text-xs text-slate-600 tabular-nums print:text-[11px]">
-              Línea: {analytics.stations.length} est. ·{' '}
-              {analytics.totalOperators} pers. · Takt: {settings.taktTimeSec} s
-              · Pre-Ensamble: {preEval.targetUnits} u. en{' '}
-              {formatDurationVerbose(preEval.targetTimeSec)}
-            </div>
-          </header>
+          <div ref={page1CoreRef} className="space-y-3.5 print:space-y-2">
+            {renderSheetHeader(1, splitToTwoPages ? 2 : 1)}
 
           {/* Metrics Grid (6 Selected KPIs) */}
           <section aria-label="Resumen completo de métricas">
@@ -828,223 +1195,22 @@ export const ReportWorkspace = forwardRef<
               </div>
             </div>
           </section>
+          </div>
 
-          {/* Bottom 2-Column Changes Summary (Optimizer Changes + Pre-Assembly Changes) */}
-          <section
-            aria-label="Resumen de cambios aplicados"
-            className="grid grid-cols-1 gap-3 lg:grid-cols-2 print:grid-cols-2 print:gap-2"
-          >
-            {/* Left: Optimizer Results & Applied Changes */}
-            <div className="rounded-lg border border-slate-200 p-3.5 print:p-2">
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
-                <h2 className="text-sm font-semibold text-slate-900 print:text-xs">
-                  Resultados y Cambios del Optimizador (
-                  {optimizerMovesToShow.length})
-                </h2>
-                <span className="font-mono text-[11px] font-medium text-emerald-700 tabular-nums print:text-[10px]">
-                  {appliedOptimizerPlan
-                    ? 'Plan aplicado'
-                    : optimizerMovesToShow.length > 0
-                      ? 'Propuesta pendiente'
-                      : 'Línea equilibrada'}
-                </span>
-              </div>
-
-              <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
-                <span>
-                  Ciclo:{' '}
-                  {optimizerComparisonPlan.beforeAnalytics.effectiveSystemCycleSec.toFixed(
-                    1
-                  )}
-                  s →{' '}
-                  <strong className="text-slate-900">
-                    {optimizerComparisonPlan.afterAnalytics.effectiveSystemCycleSec.toFixed(
-                      1
-                    )}
-                    s
-                  </strong>{' '}
-                  ({optCycleDelta > 0 ? `-${optCycleDelta.toFixed(1)}s` : '0.0s'})
-                </span>
-                <span>
-                  Eficiencia:{' '}
-                  {optimizerComparisonPlan.beforeAnalytics.lineEfficiencyPct.toFixed(
-                    1
-                  )}
-                  % →{' '}
-                  <strong className="text-slate-900">
-                    {optimizerComparisonPlan.afterAnalytics.lineEfficiencyPct.toFixed(
-                      1
-                    )}
-                    %
-                  </strong>{' '}
-                  (
-                  {optEffDelta >= 0
-                    ? `+${optEffDelta.toFixed(1)}%`
-                    : `${optEffDelta.toFixed(1)}%`}
-                  )
-                </span>
-                <span>
-                  Ocio:{' '}
-                  {optimizerComparisonPlan.beforeAnalytics.totalIdleTimeSec.toFixed(
-                    0
-                  )}
-                  s →{' '}
-                  <strong className="text-slate-900">
-                    {optimizerComparisonPlan.afterAnalytics.totalIdleTimeSec.toFixed(
-                      0
-                    )}
-                    s
-                  </strong>
-                </span>
-              </div>
-
-              {optimizerMovesToShow.length === 0 ? (
-                <p className="text-xs text-slate-500 print:text-[11px]">
-                  La línea principal ya cumple con el Takt objetivo de{' '}
-                  {settings.taktTimeSec} segundos sin movimientos pendientes.
-                </p>
-              ) : (
-                <ol
-                  className={`gap-x-3 gap-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px] ${
-                    optimizerMovesToShow.length > 6
-                      ? 'grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2'
-                      : 'space-y-1'
-                  }`}
-                >
-                  {optimizerMovesToShow.map((mv, idx) => (
-                    <li key={mv.id} className="flex items-start gap-1">
-                      <span className="shrink-0 font-mono text-slate-400 tabular-nums">
-                        {String(idx + 1).padStart(2, '0')}.
-                      </span>
-                      <span className="min-w-0 flex-1">{mv.description}</span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-
-            {/* Right: Pre-Assembly Results & Applied Changes */}
-            <div className="rounded-lg border border-slate-200 p-3.5 print:p-2">
-              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
-                <h2 className="text-sm font-semibold text-slate-900 print:text-xs">
-                  Resultados y Cambios de Pre-Ensamble
-                </h2>
-                <span className="font-mono text-[11px] font-medium text-sky-700 tabular-nums print:text-[10px]">
-                  {preAppliedSummary
-                    ? `${preAppliedSummary.changes.length} cambios aplicados`
-                    : `${preEval.transfers.length} redistribuciones`}
-                </span>
-              </div>
-
-              {preAppliedSummary && preAppliedSummary.changes.length > 0 ? (
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
-                    <span>
-                      Cuello Pre-Ensamble:{' '}
-                      {formatDurationVerbose(
-                        preAppliedSummary.beforeMakespanSec
-                      )}{' '}
-                      →{' '}
-                      <strong className="text-emerald-800">
-                        {formatDurationVerbose(
-                          preAppliedSummary.afterMakespanSec
-                        )}
-                      </strong>
-                    </span>
-                    <span>
-                      Personal:{' '}
-                      {preAppliedSummary.beforeTotalPeople} →{' '}
-                      <strong className="text-slate-900">
-                        {preAppliedSummary.afterTotalPeople} pers.
-                      </strong>
-                    </span>
-                  </div>
-                  <ol className="space-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px]">
-                    {preAppliedSummary.changes.map((chg, idx) => (
-                      <li
-                        key={`rep-pe-${chg.stationId}-${idx}`}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <span className="truncate">
-                          <span className="font-mono text-emerald-700">
-                            {String(idx + 1).padStart(2, '0')}.
-                          </span>{' '}
-                          <strong className="font-mono">{chg.code}</strong>{' '}
-                          {chg.name}: {chg.beforePeople} → {chg.afterPeople}{' '}
-                          pers.
-                        </span>
-                        <span
-                          className={`shrink-0 font-mono font-semibold tabular-nums ${
-                            chg.deltaPeople > 0
-                              ? 'text-rose-700'
-                              : 'text-sky-700'
-                          }`}
-                        >
-                          {chg.deltaPeople > 0
-                            ? `+${chg.deltaPeople}p`
-                            : `${chg.deltaPeople}p`}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                  {!preEval.allStationsMeetTarget && (
-                    <p className="font-mono text-[11px] text-rose-700 print:text-[10px]">
-                      Pendiente actual: faltan {preEval.netMissingPeople} pers.
-                      adicionales o {preRedistCount} por redistribuir.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
-                    Actual: {preEval.totalAssignedPeople} pers. · Requerido:{' '}
-                    {preEval.totalRequiredPeople} pers. · Tiempo est.:{' '}
-                    <strong
-                      className={
-                        preEval.allStationsMeetTarget
-                          ? 'text-emerald-700'
-                          : 'text-rose-700'
-                      }
-                    >
-                      {formatDurationVerbose(preEval.estimatedMakespanSec)}
-                    </strong>
-                  </div>
-                  {preEval.transfers.length === 0 &&
-                  preEval.netMissingPeople === 0 ? (
-                    <p className="text-xs text-emerald-700 print:text-[11px]">
-                      Todas las estaciones de Pre-Ensamble cumplen el tiempo
-                      meta con su dotación actual.
-                    </p>
-                  ) : (
-                    <ol className="space-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px]">
-                      {preEval.transfers.map((tr, idx) => (
-                        <li key={tr.id}>
-                          <span className="font-mono text-slate-400">
-                            {String(idx + 1).padStart(2, '0')}.
-                          </span>{' '}
-                          Redistribuir {tr.peopleCount}{' '}
-                          {tr.peopleCount === 1 ? 'persona' : 'personas'} de{' '}
-                          <strong className="font-mono">{tr.fromCode}</strong> a{' '}
-                          <strong className="font-mono">{tr.toCode}</strong>
-                        </li>
-                      ))}
-                      {preEval.netMissingPeople > 0 && (
-                        <li className="font-medium text-rose-700">
-                          Falta asignar +{preEval.netMissingPeople}{' '}
-                          {preEval.netMissingPeople === 1
-                            ? 'persona adicional'
-                            : 'personas adicionales'}{' '}
-                          para cumplir{' '}
-                          {formatDurationVerbose(preEval.targetTimeSec)}.
-                        </li>
-                      )}
-                    </ol>
-                  )}
-                </div>
-              )}
-            </div>
-          </section>
+          {!splitToTwoPages && changesSummarySection}
         </article>
+
+        {/* Sheet 2: Automatically rendered with full Sheet 1 parameters when Changes overflow Sheet 1 */}
+        {splitToTwoPages && (
+          <article
+            ref={sheet2Ref}
+            id="printable-report-sheet-2"
+            className="mx-auto max-w-[1340px] space-y-3.5 rounded-xl border border-slate-300 bg-white p-5 shadow-sm print:space-y-2 print:p-0"
+          >
+            {renderSheetHeader(2, 2)}
+            {changesSummarySection}
+          </article>
+        )}
 
         {/* Print Options Screen / Modal */}
         {showPrintOptions && (
@@ -1062,7 +1228,8 @@ export const ReportWorkspace = forwardRef<
                     id="print-options-title"
                     className="text-sm font-semibold text-slate-900"
                   >
-                    Opciones de Impresión (1 Hoja)
+                    Opciones de Impresión (
+                    {splitToTwoPages ? '2 Hojas' : '1 Hoja'})
                   </h2>
                 </div>
                 <button
@@ -1076,35 +1243,63 @@ export const ReportWorkspace = forwardRef<
               </div>
 
               <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[1fr_300px]">
-                {/* Left: Live 1-Page Sheet Preview */}
-                <div className="flex flex-col items-center justify-center bg-slate-100 p-5">
-                  <div
-                    className={`flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white shadow-sm ${
-                      printOrientation === 'landscape'
-                        ? 'max-w-[640px] aspect-[297/210]'
-                        : 'max-w-[380px] aspect-[210/297]'
-                    }`}
-                    style={{
-                      padding: printMarginMm === 6 ? '10px' : '18px',
-                    }}
-                  >
-                    {isGeneratingPreview ? (
+                {/* Left: Live 1 or 2-Page Sheet Preview */}
+                <div className="flex flex-col items-center justify-start gap-4 overflow-y-auto bg-slate-100 p-5">
+                  {isGeneratingPreview ? (
+                    <div
+                      className={`flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white shadow-sm ${
+                        printOrientation === 'landscape'
+                          ? 'max-w-[640px] aspect-[297/210]'
+                          : 'max-w-[380px] aspect-[210/297]'
+                      }`}
+                    >
                       <span className="text-xs text-slate-500">
                         Generando vista previa de impresión...
                       </span>
-                    ) : previewDataUrl ? (
-                      <img
-                        src={previewDataUrl}
-                        alt="Vista previa de impresión en 1 hoja"
-                        className="max-h-full max-w-full object-contain"
-                      />
-                    ) : (
+                    </div>
+                  ) : previewPages.length > 0 ? (
+                    previewPages.map((pageUrl, pageIndex) => (
+                      <div
+                        key={`preview-page-${pageIndex}`}
+                        className="flex w-full flex-col items-center gap-1.5"
+                      >
+                        {previewPages.length > 1 && (
+                          <span className="font-mono text-[11px] font-semibold text-slate-600">
+                            Hoja {pageIndex + 1} de {previewPages.length}
+                          </span>
+                        )}
+                        <div
+                          className={`flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white shadow-sm ${
+                            printOrientation === 'landscape'
+                              ? 'max-w-[640px] aspect-[297/210]'
+                              : 'max-w-[380px] aspect-[210/297]'
+                          }`}
+                          style={{
+                            padding: printMarginMm === 6 ? '10px' : '18px',
+                          }}
+                        >
+                          <img
+                            src={pageUrl}
+                            alt={`Vista previa de impresión - Hoja ${pageIndex + 1}`}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div
+                      className={`flex w-full items-center justify-center rounded-lg border border-slate-300 bg-white shadow-sm ${
+                        printOrientation === 'landscape'
+                          ? 'max-w-[640px] aspect-[297/210]'
+                          : 'max-w-[380px] aspect-[210/297]'
+                      }`}
+                    >
                       <span className="text-xs text-slate-500">
-                        Vista previa lista para exportar a 1 hoja.
+                        Vista previa lista para exportar.
                       </span>
-                    )}
-                  </div>
-                  <p className="mt-2.5 font-mono text-[11px] text-slate-500">
+                    </div>
+                  )}
+                  <p className="font-mono text-[11px] text-slate-500">
                     {printPaperFormat === 'a4'
                       ? 'A4 (297 × 210 mm)'
                       : 'Carta (216 × 279 mm)'}{' '}
@@ -1112,7 +1307,8 @@ export const ReportWorkspace = forwardRef<
                     {printOrientation === 'landscape'
                       ? 'Horizontal'
                       : 'Vertical'}{' '}
-                    · Márgenes {printMarginMm} mm · 1 hoja
+                    · Márgenes {printMarginMm} mm ·{' '}
+                    {splitToTwoPages ? '2 hojas' : '1 hoja'}
                   </p>
                 </div>
 
@@ -1200,10 +1396,24 @@ export const ReportWorkspace = forwardRef<
                     </div>
 
                     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
-                      El informe se ajusta automáticamente a{' '}
-                      <strong className="text-slate-800">1 sola hoja</strong>. Si
-                      la vista previa bloquea el diálogo del sistema, guarda el
-                      PDF con estas opciones para imprimirlo desde tu equipo.
+                      {splitToTwoPages ? (
+                        <>
+                          Los resultados y cambios del Optimizador y Pre-Ensamble
+                          pasan automáticamente a la{' '}
+                          <strong className="text-slate-800">Hoja 2</strong> con
+                          los mismos parámetros de papel, orientación y márgenes
+                          de la Hoja 1.
+                        </>
+                      ) : (
+                        <>
+                          El informe se ajusta automáticamente a{' '}
+                          <strong className="text-slate-800">
+                            1 sola hoja
+                          </strong>
+                          . Si los cambios superan el espacio disponible,
+                          bajarán automáticamente a una Hoja 2.
+                        </>
+                      )}
                     </div>
 
                     {printError && (
@@ -1226,7 +1436,7 @@ export const ReportWorkspace = forwardRef<
                       <Download className="h-4 w-4" />
                       {isSavingPdf
                         ? 'Generando PDF...'
-                        : 'Guardar como PDF (1 Hoja)'}
+                        : `Guardar como PDF (${splitToTwoPages ? '2 Hojas' : '1 Hoja'})`}
                     </button>
                     <button
                       type="button"
