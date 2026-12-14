@@ -74,6 +74,7 @@ interface ReportYamazumiSvgProps {
   settings: SimulationSettings;
   maxY: number;
   label: string;
+  svgHeight?: number;
 }
 
 const ReportYamazumiSvg: React.FC<ReportYamazumiSvgProps> = ({
@@ -81,9 +82,10 @@ const ReportYamazumiSvg: React.FC<ReportYamazumiSvgProps> = ({
   settings,
   maxY,
   label,
+  svgHeight = 138,
 }) => {
   const width = 520;
-  const height = 112;
+  const height = svgHeight;
   const padLeft = 32;
   const padRight = 6;
   const padTop = 16;
@@ -102,7 +104,7 @@ const ReportYamazumiSvg: React.FC<ReportYamazumiSvgProps> = ({
   const bnY = yFor(analytics.effectiveSystemCycleSec);
 
   return (
-    <div className="rounded border border-slate-200 bg-slate-50/40 p-2.5 print:p-1.5">
+    <div className="flex flex-1 flex-col justify-between rounded border border-slate-200 bg-slate-50/40 p-2.5 print:p-1.5">
       <div className="mb-1 flex items-center justify-between text-xs leading-tight print:text-[11px]">
         <span className="font-semibold text-slate-800">{label}</span>
         <span className="font-mono text-slate-600 tabular-nums">
@@ -504,9 +506,14 @@ export const ReportWorkspace = forwardRef<
     const sheet1Ref = useRef<HTMLElement | null>(null);
     const sheet2Ref = useRef<HTMLElement | null>(null);
     const page1CoreRef = useRef<HTMLDivElement | null>(null);
+    const topHeaderAndKpisRef = useRef<HTMLDivElement | null>(null);
+    const leftChartsColRef = useRef<HTMLDivElement | null>(null);
+    const preChartWrapRef = useRef<HTMLDivElement | null>(null);
+    const preTableRef = useRef<HTMLDivElement | null>(null);
     const changesSectionRef = useRef<HTMLElement | null>(null);
 
     const [splitToTwoPages, setSplitToTwoPages] = useState(false);
+    const [yamazumiSvgHeight, setYamazumiSvgHeight] = useState<number>(138);
     const [showPrintOptions, setShowPrintOptions] = useState(false);
     const [previewPages, setPreviewPages] = useState<string[]>([]);
     const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
@@ -525,7 +532,7 @@ export const ReportWorkspace = forwardRef<
         ? preAppliedSummary.changes.length
         : preEval.transfers.length + (preEval.netMissingPeople > 0 ? 1 : 0);
 
-    const evaluatePageOverflow = useCallback(() => {
+    const evaluatePageLayout = useCallback(() => {
       const sheetEl = sheet1Ref.current;
       const coreEl = page1CoreRef.current;
       const changesEl = changesSectionRef.current;
@@ -540,12 +547,43 @@ export const ReportWorkspace = forwardRef<
 
       if (sheetWidth >= 900) {
         const pageCapacityPx = sheetWidth * (printableH / printableW);
+
+        // Sync Left Yamazumi charts height to Right column (Pre-Assembly chart + stations table),
+        // without ever exceeding Sheet 1's printable height.
+        const topHeadEl = topHeaderAndKpisRef.current;
+        const leftColEl = leftChartsColRef.current;
+        const preChartEl = preChartWrapRef.current;
+        const preTableEl = preTableRef.current;
+
+        if (topHeadEl && leftColEl && preChartEl && preTableEl) {
+          const rightContentH =
+            preChartEl.offsetHeight + preTableEl.offsetHeight + 10;
+          const maxChartsAreaH = Math.max(
+            290,
+            pageCapacityPx - topHeadEl.offsetHeight - 54
+          );
+          const targetLeftColH = Math.min(rightContentH, maxChartsAreaH);
+          const svgInnerWidth = Math.max(320, leftColEl.clientWidth - 22);
+          // 2 cards + 10px gap + ~40px header/padding per card (80px total)
+          const targetSvgPxH = Math.max(118, (targetLeftColH - 90) / 2);
+          const nextViewBoxH = Math.max(
+            124,
+            Math.min(265, Math.round(targetSvgPxH * (520 / svgInnerWidth)))
+          );
+          setYamazumiSvgHeight((prev) =>
+            Math.abs(prev - nextViewBoxH) <= 2 ? prev : nextViewBoxH
+          );
+        }
+
         // Combined natural height if both sections stay on Hoja 1 (p-5 = 40px + space-y-3.5 = 14px)
-        const combinedHeightPx =
-          coreEl.offsetHeight + changesEl.offsetHeight + 54;
+        const effectiveChangesH = splitToTwoPages
+          ? Math.max(changesEl.offsetHeight * 1.5, changesEl.offsetHeight)
+          : changesEl.offsetHeight;
+        const combinedHeightPx = coreEl.offsetHeight + effectiveChangesH + 54;
         const shouldSplit = combinedHeightPx > pageCapacityPx;
         setSplitToTwoPages((prev) => (prev === shouldSplit ? prev : shouldSplit));
       } else {
+        setYamazumiSvgHeight(138);
         // Fallback estimate on narrow mobile viewports where desktop 2-col layout collapses
         const fallbackSplit =
           printOrientation === 'landscape' &&
@@ -560,21 +598,24 @@ export const ReportWorkspace = forwardRef<
       printPaperFormat,
       printOrientation,
       printMarginMm,
+      splitToTwoPages,
       optimizerMovesToShow.length,
       preChangesCount,
       preEval.stations.length,
     ]);
 
     useLayoutEffect(() => {
-      evaluatePageOverflow();
+      evaluatePageLayout();
       const observer = new ResizeObserver(() => {
-        evaluatePageOverflow();
+        evaluatePageLayout();
       });
       if (sheet1Ref.current) observer.observe(sheet1Ref.current);
       if (page1CoreRef.current) observer.observe(page1CoreRef.current);
+      if (preChartWrapRef.current) observer.observe(preChartWrapRef.current);
+      if (preTableRef.current) observer.observe(preTableRef.current);
       if (changesSectionRef.current) observer.observe(changesSectionRef.current);
       return () => observer.disconnect();
-    }, [evaluatePageOverflow]);
+    }, [evaluatePageLayout]);
 
     const captureReportPages = useCallback(async (): Promise<string[]> => {
       const pages: string[] = [];
@@ -800,19 +841,97 @@ export const ReportWorkspace = forwardRef<
       </header>
     );
 
+    const optimizerGridClass = splitToTwoPages
+      ? optimizerMovesToShow.length > 20
+        ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-x-3.5 gap-y-1'
+        : optimizerMovesToShow.length > 6
+          ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 gap-x-3.5 gap-y-1'
+          : 'grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-x-3.5 gap-y-1'
+      : optimizerMovesToShow.length > 6
+        ? 'grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-x-3 gap-y-1'
+        : 'space-y-1';
+
+    const preChangesGridClass = (itemCount: number) =>
+      splitToTwoPages
+        ? itemCount > 15
+          ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-x-3.5 gap-y-1'
+          : itemCount > 2
+            ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3 gap-x-3.5 gap-y-1'
+            : 'grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-x-3.5 gap-y-1'
+        : 'space-y-1';
+
     const changesSummarySection = (
       <section
         ref={changesSectionRef}
         aria-label="Resumen de cambios aplicados"
-        className="grid grid-cols-1 gap-3 lg:grid-cols-2 print:grid-cols-2 print:gap-2"
+        className={
+          splitToTwoPages
+            ? 'space-y-3 print:space-y-2'
+            : 'grid grid-cols-1 gap-3 lg:grid-cols-2 print:grid-cols-2 print:gap-2'
+        }
       >
-        {/* Left: Optimizer Results & Applied Changes */}
-        <div className="rounded-lg border border-slate-200 p-3.5 print:p-2">
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
+        {/* Optimizer Results & Applied Changes (Full horizontal band on Hoja 2) */}
+        <div
+          className={`rounded-lg border border-slate-200 ${
+            splitToTwoPages ? 'p-3 print:p-2' : 'p-3.5 print:p-2'
+          }`}
+        >
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-100 pb-1">
             <h2 className="text-sm font-semibold text-slate-900 print:text-xs">
               Resultados y Cambios del Optimizador (
               {optimizerMovesToShow.length})
             </h2>
+
+            {splitToTwoPages && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+                <span>
+                  Ciclo:{' '}
+                  {optimizerComparisonPlan.beforeAnalytics.effectiveSystemCycleSec.toFixed(
+                    1
+                  )}
+                  s →{' '}
+                  <strong className="text-slate-900">
+                    {optimizerComparisonPlan.afterAnalytics.effectiveSystemCycleSec.toFixed(
+                      1
+                    )}
+                    s
+                  </strong>{' '}
+                  ({optCycleDelta > 0 ? `-${optCycleDelta.toFixed(1)}s` : '0.0s'})
+                </span>
+                <span>
+                  Eficiencia:{' '}
+                  {optimizerComparisonPlan.beforeAnalytics.lineEfficiencyPct.toFixed(
+                    1
+                  )}
+                  % →{' '}
+                  <strong className="text-slate-900">
+                    {optimizerComparisonPlan.afterAnalytics.lineEfficiencyPct.toFixed(
+                      1
+                    )}
+                    %
+                  </strong>{' '}
+                  (
+                  {optEffDelta >= 0
+                    ? `+${optEffDelta.toFixed(1)}%`
+                    : `${optEffDelta.toFixed(1)}%`}
+                  )
+                </span>
+                <span>
+                  Ocio:{' '}
+                  {optimizerComparisonPlan.beforeAnalytics.totalIdleTimeSec.toFixed(
+                    0
+                  )}
+                  s →{' '}
+                  <strong className="text-slate-900">
+                    {optimizerComparisonPlan.afterAnalytics.totalIdleTimeSec.toFixed(
+                      0
+                    )}
+                    s
+                  </strong>
+                </span>
+              </div>
+            )}
+
             <span className="font-mono text-[11px] font-medium text-emerald-700 tabular-nums print:text-[10px]">
               {appliedOptimizerPlan
                 ? 'Plan aplicado'
@@ -822,53 +941,55 @@ export const ReportWorkspace = forwardRef<
             </span>
           </div>
 
-          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
-            <span>
-              Ciclo:{' '}
-              {optimizerComparisonPlan.beforeAnalytics.effectiveSystemCycleSec.toFixed(
-                1
-              )}
-              s →{' '}
-              <strong className="text-slate-900">
-                {optimizerComparisonPlan.afterAnalytics.effectiveSystemCycleSec.toFixed(
+          {!splitToTwoPages && (
+            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+              <span>
+                Ciclo:{' '}
+                {optimizerComparisonPlan.beforeAnalytics.effectiveSystemCycleSec.toFixed(
                   1
                 )}
-                s
-              </strong>{' '}
-              ({optCycleDelta > 0 ? `-${optCycleDelta.toFixed(1)}s` : '0.0s'})
-            </span>
-            <span>
-              Eficiencia:{' '}
-              {optimizerComparisonPlan.beforeAnalytics.lineEfficiencyPct.toFixed(
-                1
-              )}
-              % →{' '}
-              <strong className="text-slate-900">
-                {optimizerComparisonPlan.afterAnalytics.lineEfficiencyPct.toFixed(
+                s →{' '}
+                <strong className="text-slate-900">
+                  {optimizerComparisonPlan.afterAnalytics.effectiveSystemCycleSec.toFixed(
+                    1
+                  )}
+                  s
+                </strong>{' '}
+                ({optCycleDelta > 0 ? `-${optCycleDelta.toFixed(1)}s` : '0.0s'})
+              </span>
+              <span>
+                Eficiencia:{' '}
+                {optimizerComparisonPlan.beforeAnalytics.lineEfficiencyPct.toFixed(
                   1
                 )}
-                %
-              </strong>{' '}
-              (
-              {optEffDelta >= 0
-                ? `+${optEffDelta.toFixed(1)}%`
-                : `${optEffDelta.toFixed(1)}%`}
-              )
-            </span>
-            <span>
-              Ocio:{' '}
-              {optimizerComparisonPlan.beforeAnalytics.totalIdleTimeSec.toFixed(
-                0
-              )}
-              s →{' '}
-              <strong className="text-slate-900">
-                {optimizerComparisonPlan.afterAnalytics.totalIdleTimeSec.toFixed(
+                % →{' '}
+                <strong className="text-slate-900">
+                  {optimizerComparisonPlan.afterAnalytics.lineEfficiencyPct.toFixed(
+                    1
+                  )}
+                  %
+                </strong>{' '}
+                (
+                {optEffDelta >= 0
+                  ? `+${optEffDelta.toFixed(1)}%`
+                  : `${optEffDelta.toFixed(1)}%`}
+                )
+              </span>
+              <span>
+                Ocio:{' '}
+                {optimizerComparisonPlan.beforeAnalytics.totalIdleTimeSec.toFixed(
                   0
                 )}
-                s
-              </strong>
-            </span>
-          </div>
+                s →{' '}
+                <strong className="text-slate-900">
+                  {optimizerComparisonPlan.afterAnalytics.totalIdleTimeSec.toFixed(
+                    0
+                  )}
+                  s
+                </strong>
+              </span>
+            </div>
+          )}
 
           {optimizerMovesToShow.length === 0 ? (
             <p className="text-xs text-slate-500 print:text-[11px]">
@@ -877,11 +998,7 @@ export const ReportWorkspace = forwardRef<
             </p>
           ) : (
             <ol
-              className={`gap-x-3 gap-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px] ${
-                optimizerMovesToShow.length > 6
-                  ? 'grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2'
-                  : 'space-y-1'
-              }`}
+              className={`text-[11px] leading-snug text-slate-700 print:text-[10px] ${optimizerGridClass}`}
             >
               {optimizerMovesToShow.map((mv, idx) => (
                 <li key={mv.id} className="flex items-start gap-1">
@@ -895,12 +1012,58 @@ export const ReportWorkspace = forwardRef<
           )}
         </div>
 
-        {/* Right: Pre-Assembly Results & Applied Changes */}
-        <div className="rounded-lg border border-slate-200 p-3.5 print:p-2">
-          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-1">
+        {/* Pre-Assembly Results & Applied Changes (Full horizontal band on Hoja 2) */}
+        <div
+          className={`rounded-lg border border-slate-200 ${
+            splitToTwoPages ? 'p-3 print:p-2' : 'p-3.5 print:p-2'
+          }`}
+        >
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-slate-100 pb-1">
             <h2 className="text-sm font-semibold text-slate-900 print:text-xs">
               Resultados y Cambios de Pre-Ensamble
             </h2>
+
+            {splitToTwoPages && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+                {preAppliedSummary && preAppliedSummary.changes.length > 0 ? (
+                  <>
+                    <span>
+                      Cuello Pre-Ensamble:{' '}
+                      {formatDurationVerbose(
+                        preAppliedSummary.beforeMakespanSec
+                      )}{' '}
+                      →{' '}
+                      <strong className="text-emerald-800">
+                        {formatDurationVerbose(
+                          preAppliedSummary.afterMakespanSec
+                        )}
+                      </strong>
+                    </span>
+                    <span>
+                      Personal: {preAppliedSummary.beforeTotalPeople} →{' '}
+                      <strong className="text-slate-900">
+                        {preAppliedSummary.afterTotalPeople} pers.
+                      </strong>
+                    </span>
+                  </>
+                ) : (
+                  <span>
+                    Actual: {preEval.totalAssignedPeople} pers. · Requerido:{' '}
+                    {preEval.totalRequiredPeople} pers. · Tiempo est.:{' '}
+                    <strong
+                      className={
+                        preEval.allStationsMeetTarget
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }
+                    >
+                      {formatDurationVerbose(preEval.estimatedMakespanSec)}
+                    </strong>
+                  </span>
+                )}
+              </div>
+            )}
+
             <span className="font-mono text-[11px] font-medium text-sky-700 tabular-nums print:text-[10px]">
               {preAppliedSummary
                 ? `${preAppliedSummary.changes.length} cambios aplicados`
@@ -910,26 +1073,33 @@ export const ReportWorkspace = forwardRef<
 
           {preAppliedSummary && preAppliedSummary.changes.length > 0 ? (
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
-                <span>
-                  Cuello Pre-Ensamble:{' '}
-                  {formatDurationVerbose(preAppliedSummary.beforeMakespanSec)} →{' '}
-                  <strong className="text-emerald-800">
-                    {formatDurationVerbose(preAppliedSummary.afterMakespanSec)}
-                  </strong>
-                </span>
-                <span>
-                  Personal: {preAppliedSummary.beforeTotalPeople} →{' '}
-                  <strong className="text-slate-900">
-                    {preAppliedSummary.afterTotalPeople} pers.
-                  </strong>
-                </span>
-              </div>
-              <ol className="space-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px]">
+              {!splitToTwoPages && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+                  <span>
+                    Cuello Pre-Ensamble:{' '}
+                    {formatDurationVerbose(preAppliedSummary.beforeMakespanSec)}{' '}
+                    →{' '}
+                    <strong className="text-emerald-800">
+                      {formatDurationVerbose(preAppliedSummary.afterMakespanSec)}
+                    </strong>
+                  </span>
+                  <span>
+                    Personal: {preAppliedSummary.beforeTotalPeople} →{' '}
+                    <strong className="text-slate-900">
+                      {preAppliedSummary.afterTotalPeople} pers.
+                    </strong>
+                  </span>
+                </div>
+              )}
+              <ol
+                className={`text-[11px] leading-snug text-slate-700 print:text-[10px] ${preChangesGridClass(
+                  preAppliedSummary.changes.length
+                )}`}
+              >
                 {preAppliedSummary.changes.map((chg, idx) => (
                   <li
                     key={`rep-pe-${chg.stationId}-${idx}`}
-                    className="flex items-center justify-between gap-2"
+                    className="flex items-center justify-between gap-2 rounded border border-slate-100 bg-slate-50/50 px-2 py-0.5"
                   >
                     <span className="truncate">
                       <span className="font-mono text-emerald-700">
@@ -959,19 +1129,21 @@ export const ReportWorkspace = forwardRef<
             </div>
           ) : (
             <div className="space-y-1.5">
-              <div className="font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
-                Actual: {preEval.totalAssignedPeople} pers. · Requerido:{' '}
-                {preEval.totalRequiredPeople} pers. · Tiempo est.:{' '}
-                <strong
-                  className={
-                    preEval.allStationsMeetTarget
-                      ? 'text-emerald-700'
-                      : 'text-rose-700'
-                  }
-                >
-                  {formatDurationVerbose(preEval.estimatedMakespanSec)}
-                </strong>
-              </div>
+              {!splitToTwoPages && (
+                <div className="font-mono text-[11px] text-slate-600 tabular-nums print:text-[10px]">
+                  Actual: {preEval.totalAssignedPeople} pers. · Requerido:{' '}
+                  {preEval.totalRequiredPeople} pers. · Tiempo est.:{' '}
+                  <strong
+                    className={
+                      preEval.allStationsMeetTarget
+                        ? 'text-emerald-700'
+                        : 'text-rose-700'
+                    }
+                  >
+                    {formatDurationVerbose(preEval.estimatedMakespanSec)}
+                  </strong>
+                </div>
+              )}
               {preEval.transfers.length === 0 &&
               preEval.netMissingPeople === 0 ? (
                 <p className="text-xs text-emerald-700 print:text-[11px]">
@@ -979,9 +1151,21 @@ export const ReportWorkspace = forwardRef<
                   con su dotación actual.
                 </p>
               ) : (
-                <ol className="space-y-1 text-[11.5px] leading-snug text-slate-700 print:text-[10.5px]">
+                <ol
+                  className={`text-[11px] leading-snug text-slate-700 print:text-[10px] ${preChangesGridClass(
+                    preEval.transfers.length +
+                      (preEval.netMissingPeople > 0 ? 1 : 0)
+                  )}`}
+                >
                   {preEval.transfers.map((tr, idx) => (
-                    <li key={tr.id}>
+                    <li
+                      key={tr.id}
+                      className={
+                        splitToTwoPages
+                          ? 'rounded border border-slate-100 bg-slate-50/50 px-2 py-0.5'
+                          : undefined
+                      }
+                    >
                       <span className="font-mono text-slate-400">
                         {String(idx + 1).padStart(2, '0')}.
                       </span>{' '}
@@ -1018,7 +1202,8 @@ export const ReportWorkspace = forwardRef<
           className="mx-auto max-w-[1340px] space-y-3.5 rounded-xl border border-slate-300 bg-white p-5 shadow-sm print:space-y-2 print:p-0"
         >
           <div ref={page1CoreRef} className="space-y-3.5 print:space-y-2">
-            {renderSheetHeader(1, splitToTwoPages ? 2 : 1)}
+            <div ref={topHeaderAndKpisRef} className="space-y-3.5 print:space-y-2">
+              {renderSheetHeader(1, splitToTwoPages ? 2 : 1)}
 
           {/* Metrics Grid (6 Selected KPIs) */}
           <section aria-label="Resumen completo de métricas">
@@ -1125,17 +1310,22 @@ export const ReportWorkspace = forwardRef<
               </div>
             </div>
           </section>
+            </div>
 
           {/* Both Visual Charts Side by Side */}
           <section
             aria-label="Gráficas de Línea y Pre-Ensamble"
-            className="grid grid-cols-1 gap-3 lg:grid-cols-2 print:grid-cols-2 print:gap-2"
+            className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-2 print:grid-cols-2 print:gap-2"
           >
-            <div className="space-y-2.5 print:space-y-1.5">
+            <div
+              ref={leftChartsColRef}
+              className="flex h-full flex-col justify-between gap-2.5 print:gap-1.5"
+            >
               <ReportYamazumiSvg
                 analytics={topChartAnalytics}
                 settings={settings}
                 maxY={sharedMaxY}
+                svgHeight={yamazumiSvgHeight}
                 label={
                   beforeOptimizerAnalytics
                     ? 'Gráfico Original (Antes de Optimizar)'
@@ -1146,19 +1336,25 @@ export const ReportWorkspace = forwardRef<
                 analytics={bottomChartAnalytics}
                 settings={settings}
                 maxY={sharedMaxY}
+                svgHeight={yamazumiSvgHeight}
                 label={bottomChartLabel}
               />
             </div>
 
-            <div className="flex flex-col justify-between">
-              <ReportPreAssemblySvg
-                stations={preEval.stations}
-                targetTimeSec={preEval.targetTimeSec}
-                targetUnits={preEval.targetUnits}
-              />
+            <div className="flex h-full flex-col justify-between">
+              <div ref={preChartWrapRef}>
+                <ReportPreAssemblySvg
+                  stations={preEval.stations}
+                  targetTimeSec={preEval.targetTimeSec}
+                  targetUnits={preEval.targetUnits}
+                />
+              </div>
 
               {/* Compact Pre-Assembly Station Staffing Table */}
-              <div className="mt-2.5 rounded border border-slate-200 bg-white p-2.5 print:mt-1.5 print:p-1.5">
+              <div
+                ref={preTableRef}
+                className="mt-2.5 rounded border border-slate-200 bg-white p-2.5 print:mt-1.5 print:p-1.5"
+              >
                 <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-800 print:text-[11px]">
                   <span>Detalle de Estaciones de Pre-Ensamble</span>
                   <span className="font-mono font-normal text-slate-500 tabular-nums">
