@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes wrench-work-left {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  30% {
+    transform: translate(2px, 3px) rotate(12deg);
+  }
+  65% {
+    transform: translate(-1px, 2px) rotate(-8deg);
+  }
+}
+
+@keyframes wrench-work-right {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  30% {
+    transform: translate(-2px, -3px) rotate(-12deg);
+  }
+  65% {
+    transform: translate(1px, -2px) rotate(8deg);
+  }
+}
+
+@keyframes conveyor-dash {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes torque-pulse {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.08);
+  }
+}
+
+.animate-work-left {
+  animation: wrench-work-left 0.65s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.animate-work-right {
+  animation: wrench-work-right 0.65s ease-in-out infinite;
+  transform-origin: center;
+}
+
+.animate-conveyor {
+  animation: conveyor-dash 0.9s linear infinite;
+}
+
+.animate-torque {
+  animation: torque-pulse 0.7s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-work-left,
+  .animate-work-right,
+  .animate-conveyor,
+  .animate-torque {
+    animation: none;
+  }
+}
+
+@page {
+  size: landscape;
+  margin: 6mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #printable-report-sheet {
+    width: 100% !important;
+    max-width: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+}

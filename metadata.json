@@ -1,0 +1,6 @@
+{
+  "name": "MotoLine Sim — Ensamblaje de Motocicletas",
+  "description": "Simulador en tiempo real de línea de ensamblaje de motocicletas con 20 estaciones duales, operadores izquierdo y derecho, análisis Yamazumi y optimización de cuellos de botella.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
