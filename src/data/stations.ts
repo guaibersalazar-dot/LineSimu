@@ -40,10 +40,6 @@ export function syncStationFromSubtasks(station: StationConfig): StationConfig {
 
 export function ensureStationSubtasks(station: StationConfig): StationConfig {
   const base = BASE_STATIONS.find((b) => b.id === station.id);
-  const hasOtherLeft =
-    Array.isArray(station.leftSubtasks) && station.leftSubtasks.length > 0;
-  const hasOtherRight =
-    Array.isArray(station.rightSubtasks) && station.rightSubtasks.length > 0;
 
   const normalizeList = (
     list: Subtask[] | undefined,
@@ -74,13 +70,18 @@ export function ensureStationSubtasks(station: StationConfig): StationConfig {
     });
   };
 
+  const hasExplicitLeftArray = Array.isArray(station.leftSubtasks);
+  const hasExplicitRightArray = Array.isArray(station.rightSubtasks);
+  const allowEmptyBoth = hasExplicitLeftArray && hasExplicitRightArray;
+
   const leftSubtasks = normalizeList(
     station.leftSubtasks,
     base?.leftSubtasks ?? [],
     `s${station.id}-l1`,
     station.leftTask || 'Subtarea izquierda',
     station.leftTimeSec,
-    hasOtherRight
+    allowEmptyBoth ||
+      (hasExplicitRightArray && station.rightSubtasks.length > 0)
   );
   const rightSubtasks = normalizeList(
     station.rightSubtasks,
@@ -88,7 +89,8 @@ export function ensureStationSubtasks(station: StationConfig): StationConfig {
     `s${station.id}-r1`,
     station.rightTask || 'Subtarea derecha',
     station.rightTimeSec,
-    hasOtherLeft
+    allowEmptyBoth ||
+      (hasExplicitLeftArray && station.leftSubtasks.length > 0)
   );
 
   return syncStationFromSubtasks({

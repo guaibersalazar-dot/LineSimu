@@ -275,8 +275,12 @@ export function computeLineAnalytics(
 ): LineAnalytics {
   const raw = stations.map((s) => {
     const { effLeft, effRight } = getEffectiveTimes(s);
+    const hasLeftOperator = s.leftSubtasks.length > 0 || effLeft > 0;
+    const hasRightOperator = s.rightSubtasks.length > 0 || effRight > 0;
+    const operatorCount = (hasLeftOperator ? 1 : 0) + (hasRightOperator ? 1 : 0);
     const stationCycle = Math.max(effLeft, effRight);
-    const totalStationCycle = stationCycle + settings.transferTimeSec;
+    const totalStationCycle =
+      operatorCount > 0 ? stationCycle + settings.transferTimeSec : 0;
     const imbalanceSec = Math.abs(effLeft - effRight);
     return {
       id: s.id,
@@ -285,6 +289,9 @@ export function computeLineAnalytics(
       zone: s.zone,
       effLeft,
       effRight,
+      hasLeftOperator,
+      hasRightOperator,
+      operatorCount,
       stationCycle,
       totalStationCycle,
       imbalanceSec,
@@ -299,11 +306,14 @@ export function computeLineAnalytics(
   }
 
   const bottleneckCycleSec = bottleneck.stationCycle;
-  const effectiveSystemCycleSec = bottleneckCycleSec + settings.transferTimeSec;
+  const effectiveSystemCycleSec =
+    bottleneck.operatorCount > 0
+      ? bottleneckCycleSec + settings.transferTimeSec
+      : 0;
   const totalWorkContentSec = raw.reduce((acc, s) => acc + s.effLeft + s.effRight, 0);
   const totalStationSum = raw.reduce((acc, s) => acc + s.stationCycle, 0);
   const totalImbalanceSec = raw.reduce((acc, s) => acc + s.imbalanceSec, 0);
-  const totalOperators = stations.length * 2;
+  const totalOperators = raw.reduce((acc, s) => acc + s.operatorCount, 0);
   const totalAvailableTimeSec = totalOperators * effectiveSystemCycleSec;
   const totalIdleTimeSec = Math.max(0, totalAvailableTimeSec - totalWorkContentSec);
   const idleTimePct =
@@ -319,6 +329,7 @@ export function computeLineAnalytics(
 
   const dualSymmetryPct =
     raw.reduce((acc, s) => {
+      if (s.operatorCount === 0) return acc + 1;
       const m = Math.max(s.effLeft, s.effRight, 0.01);
       return acc + (1 - s.imbalanceSec / m);
     }, 0) /
@@ -339,8 +350,8 @@ export function computeLineAnalytics(
     isBottleneck: s.totalStationCycle > settings.taktTimeSec,
     exceedsTakt: s.totalStationCycle > settings.taktTimeSec,
     utilizationPct:
-      effectiveSystemCycleSec > 0
-        ? ((s.effLeft + s.effRight) / (2 * effectiveSystemCycleSec)) * 100
+      effectiveSystemCycleSec > 0 && s.operatorCount > 0
+        ? ((s.effLeft + s.effRight) / (s.operatorCount * effectiveSystemCycleSec)) * 100
         : 0,
   }));
 
@@ -504,13 +515,17 @@ export function stepSimulation(
     }
 
     if (st.leftDone && !st.rightDone) {
-      st.leftState = 'waiting_partner';
+      st.leftState = st.leftTarget > 0 ? 'waiting_partner' : 'starved';
       st.rightState = 'assembling';
-      st.partnerWaitLeft += dtSimSec;
+      if (st.leftTarget > 0) {
+        st.partnerWaitLeft += dtSimSec;
+      }
     } else if (!st.leftDone && st.rightDone) {
       st.leftState = 'assembling';
-      st.rightState = 'waiting_partner';
-      st.partnerWaitRight += dtSimSec;
+      st.rightState = st.rightTarget > 0 ? 'waiting_partner' : 'starved';
+      if (st.rightTarget > 0) {
+        st.partnerWaitRight += dtSimSec;
+      }
     } else if (!st.leftDone && !st.rightDone) {
       st.leftState = 'assembling';
       st.rightState = 'assembling';

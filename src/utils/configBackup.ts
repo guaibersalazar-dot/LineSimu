@@ -96,10 +96,12 @@ function normalizeStationsList(raw: unknown): StationConfig[] | null {
         rightTask: typeof obj.rightTask === 'string' ? obj.rightTask : '',
         leftTimeSec: Math.max(0, Number(obj.leftTimeSec) || 0),
         rightTimeSec: Math.max(0, Number(obj.rightTimeSec) || 0),
-        leftSubtasks: Array.isArray(obj.leftSubtasks) ? obj.leftSubtasks : [],
+        leftSubtasks: Array.isArray(obj.leftSubtasks)
+          ? obj.leftSubtasks
+          : (undefined as unknown as StationConfig['leftSubtasks']),
         rightSubtasks: Array.isArray(obj.rightSubtasks)
           ? obj.rightSubtasks
-          : [],
+          : (undefined as unknown as StationConfig['rightSubtasks']),
         leftEfficiency: 1,
         rightEfficiency: 1,
         kaizenBoost: false,

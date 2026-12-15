@@ -148,8 +148,11 @@ const ReportYamazumiSvg: React.FC<ReportYamazumiSvgProps> = ({
 
         {analytics.stations.map((st, idx) => {
           const cx = padLeft + idx * groupW + groupW / 2;
-          const leftTotal = st.effLeft + settings.transferTimeSec;
-          const rightTotal = st.effRight + settings.transferTimeSec;
+          const hasLeft = st.hasLeftOperator;
+          const hasRight = st.hasRightOperator;
+          const isDispareja = !hasLeft || !hasRight;
+          const leftTotal = hasLeft ? st.effLeft + settings.transferTimeSec : 0;
+          const rightTotal = hasRight ? st.effRight + settings.transferTimeSec : 0;
           const leftTop = yFor(leftTotal);
           const rightTop = yFor(rightTotal);
           const baseY = padTop + plotH;
@@ -161,38 +164,74 @@ const ReportYamazumiSvg: React.FC<ReportYamazumiSvgProps> = ({
 
           return (
             <g key={st.id}>
-              {st.isBottleneck && (
+              {(st.isBottleneck || isDispareja) && (
                 <rect
                   x={padLeft + idx * groupW + 1}
                   y={padTop}
                   width={Math.max(2, groupW - 2)}
                   height={plotH}
-                  fill="#ffe4e6"
+                  fill={st.isBottleneck ? '#ffe4e6' : '#fef3c7'}
                   opacity={0.55}
                 />
               )}
-              <rect
-                x={cx - barW - gap / 2}
-                y={leftTop}
-                width={barW}
-                height={Math.max(1, baseY - leftTop)}
-                fill={leftFill}
-                rx="0.8"
-              />
-              <rect
-                x={cx + gap / 2}
-                y={rightTop}
-                width={barW}
-                height={Math.max(1, baseY - rightTop)}
-                fill={rightFill}
-                rx="0.8"
-              />
+              {hasLeft ? (
+                <rect
+                  x={cx - barW - gap / 2}
+                  y={leftTop}
+                  width={barW}
+                  height={Math.max(1, baseY - leftTop)}
+                  fill={leftFill}
+                  rx="0.8"
+                />
+              ) : (
+                <rect
+                  x={cx - barW - gap / 2}
+                  y={taktY}
+                  width={barW}
+                  height={Math.max(4, baseY - taktY)}
+                  fill="#fef3c7"
+                  fillOpacity="0.65"
+                  stroke="#d97706"
+                  strokeWidth="0.85"
+                  strokeDasharray="2 1.5"
+                  rx="0.8"
+                />
+              )}
+              {hasRight ? (
+                <rect
+                  x={cx + gap / 2}
+                  y={rightTop}
+                  width={barW}
+                  height={Math.max(1, baseY - rightTop)}
+                  fill={rightFill}
+                  rx="0.8"
+                />
+              ) : (
+                <rect
+                  x={cx + gap / 2}
+                  y={taktY}
+                  width={barW}
+                  height={Math.max(4, baseY - taktY)}
+                  fill="#fef3c7"
+                  fillOpacity="0.65"
+                  stroke="#d97706"
+                  strokeWidth="0.85"
+                  strokeDasharray="2 1.5"
+                  rx="0.8"
+                />
+              )}
               <text
                 x={cx}
                 y={height - 4}
                 textAnchor="middle"
-                fill={st.isBottleneck ? '#be123c' : '#475569'}
-                fontWeight={st.isBottleneck ? '700' : '500'}
+                fill={
+                  st.isBottleneck
+                    ? '#be123c'
+                    : isDispareja
+                      ? '#b45309'
+                      : '#475569'
+                }
+                fontWeight={st.isBottleneck || isDispareja ? '700' : '500'}
                 fontSize={count > 22 ? '7.2' : '8.2'}
                 fontFamily="IBM Plex Mono, monospace"
               >

@@ -127,32 +127,48 @@ const StationBay: React.FC<StationBayProps> = ({
       </div>
 
       {/* Left Operator (Top of conveyor) */}
-      <div className="mt-1.5 flex flex-col items-center gap-0.5">
-        <div className="flex w-full items-center justify-between gap-1 text-[9px]">
-          <span className="font-medium text-sky-800">Izq</span>
-          <span className="font-mono text-slate-600 tabular-nums">
-            {leftMetrics.label}
+      {analyticsItem.hasLeftOperator ? (
+        <div className="mt-1.5 flex flex-col items-center gap-0.5">
+          <div className="flex w-full items-center justify-between gap-1 text-[9px]">
+            <span className="font-medium text-sky-800">Izq</span>
+            <span className="font-mono text-slate-600 tabular-nums">
+              {leftMetrics.label}
+            </span>
+          </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`h-full ${
+                rt.leftState === 'waiting_partner'
+                  ? 'bg-amber-500'
+                  : rt.leftState === 'blocked'
+                    ? 'bg-rose-500'
+                    : 'bg-sky-600'
+              }`}
+              style={{ width: `${leftMetrics.pct}%` }}
+            />
+          </div>
+          <div className="my-0.5 flex items-center justify-center">
+            <OperatorFigureSvg side="left" state={rt.leftState} isRunning={isRunning} />
+          </div>
+          <span className={`truncate max-w-full text-[9px] font-medium ${getOperatorStateColor(rt.leftState)}`}>
+            {getOperatorStateLabel(rt.leftState)}
           </span>
         </div>
-        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
-          <div
-            className={`h-full ${
-              rt.leftState === 'waiting_partner'
-                ? 'bg-amber-500'
-                : rt.leftState === 'blocked'
-                  ? 'bg-rose-500'
-                  : 'bg-sky-600'
-            }`}
-            style={{ width: `${leftMetrics.pct}%` }}
-          />
+      ) : (
+        <div className="mt-1.5 flex flex-col items-center gap-0.5">
+          <div className="flex w-full items-center justify-between gap-1 text-[9px]">
+            <span className="font-medium text-amber-700">Izq</span>
+            <span className="font-mono text-amber-700 tabular-nums">0s</span>
+          </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-amber-100" />
+          <div className="my-0.5 flex h-8 w-8 items-center justify-center rounded border border-dashed border-amber-400 bg-amber-50/60 font-mono text-[8px] font-semibold text-amber-700">
+            Vacío
+          </div>
+          <span className="truncate max-w-full text-[9px] font-medium text-amber-700">
+            Sin operador
+          </span>
         </div>
-        <div className="my-0.5 flex items-center justify-center">
-          <OperatorFigureSvg side="left" state={rt.leftState} isRunning={isRunning} />
-        </div>
-        <span className={`truncate max-w-full text-[9px] font-medium ${getOperatorStateColor(rt.leftState)}`}>
-          {getOperatorStateLabel(rt.leftState)}
-        </span>
-      </div>
+      )}
 
       {/* Conveyor Rail + Motorcycle Chassis */}
       <div className="relative my-1.5 flex h-10 items-center justify-center rounded border border-slate-200 bg-slate-100/90 px-1 overflow-hidden">
@@ -172,32 +188,48 @@ const StationBay: React.FC<StationBayProps> = ({
       </div>
 
       {/* Right Operator (Bottom of conveyor) */}
-      <div className="flex flex-col items-center gap-0.5">
-        <span className={`truncate max-w-full text-[9px] font-medium ${getOperatorStateColor(rt.rightState)}`}>
-          {getOperatorStateLabel(rt.rightState)}
-        </span>
-        <div className="my-0.5 flex items-center justify-center">
-          <OperatorFigureSvg side="right" state={rt.rightState} isRunning={isRunning} />
-        </div>
-        <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
-          <div
-            className={`h-full ${
-              rt.rightState === 'waiting_partner'
-                ? 'bg-amber-500'
-                : rt.rightState === 'blocked'
-                  ? 'bg-rose-500'
-                  : 'bg-slate-700'
-            }`}
-            style={{ width: `${rightMetrics.pct}%` }}
-          />
-        </div>
-        <div className="flex w-full items-center justify-between gap-1 text-[9px]">
-          <span className="font-medium text-slate-700">Der</span>
-          <span className="font-mono text-slate-600 tabular-nums">
-            {rightMetrics.label}
+      {analyticsItem.hasRightOperator ? (
+        <div className="flex flex-col items-center gap-0.5">
+          <span className={`truncate max-w-full text-[9px] font-medium ${getOperatorStateColor(rt.rightState)}`}>
+            {getOperatorStateLabel(rt.rightState)}
           </span>
+          <div className="my-0.5 flex items-center justify-center">
+            <OperatorFigureSvg side="right" state={rt.rightState} isRunning={isRunning} />
+          </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`h-full ${
+                rt.rightState === 'waiting_partner'
+                  ? 'bg-amber-500'
+                  : rt.rightState === 'blocked'
+                    ? 'bg-rose-500'
+                    : 'bg-slate-700'
+              }`}
+              style={{ width: `${rightMetrics.pct}%` }}
+            />
+          </div>
+          <div className="flex w-full items-center justify-between gap-1 text-[9px]">
+            <span className="font-medium text-slate-700">Der</span>
+            <span className="font-mono text-slate-600 tabular-nums">
+              {rightMetrics.label}
+            </span>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col items-center gap-0.5">
+          <span className="truncate max-w-full text-[9px] font-medium text-amber-700">
+            Sin operador
+          </span>
+          <div className="my-0.5 flex h-8 w-8 items-center justify-center rounded border border-dashed border-amber-400 bg-amber-50/60 font-mono text-[8px] font-semibold text-amber-700">
+            Vacío
+          </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-amber-100" />
+          <div className="flex w-full items-center justify-between gap-1 text-[9px]">
+            <span className="font-medium text-amber-700">Der</span>
+            <span className="font-mono text-amber-700 tabular-nums">0s</span>
+          </div>
+        </div>
+      )}
 
       {/* Station Short Name */}
       <div className="mt-1.5 border-t border-slate-100 pt-1">

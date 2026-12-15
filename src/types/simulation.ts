@@ -91,6 +91,9 @@ export interface StationAnalytics {
   zone: string;
   effLeft: number;
   effRight: number;
+  hasLeftOperator: boolean;
+  hasRightOperator: boolean;
+  operatorCount: number;
   stationCycle: number;
   totalStationCycle: number;
   imbalanceSec: number;

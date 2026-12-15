@@ -256,8 +256,8 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
         <div className="space-y-1.5">
           {subtasks.length === 0 ? (
-            <div className="rounded border border-dashed border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-              Sin subtareas asignadas. Añade una debajo para definir el tiempo de este lado.
+            <div className="rounded border border-dashed border-amber-300 bg-amber-50/50 py-4 px-3 text-center text-xs text-amber-800">
+              Sin subtareas asignadas (lado sin operador). Puedes añadir una subtarea debajo o usar el optimizador para rellenar este espacio.
             </div>
           ) : (
             subtasks.map((sub) => (
@@ -312,7 +312,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
                 <button
                   type="button"
-                  disabled={!sub.canSwitchSide || subtasks.length <= 1}
+                  disabled={!sub.canSwitchSide}
                   onClick={() =>
                     onMoveSubtaskSide(selectedStation.id, side, sub.id)
                   }
@@ -329,7 +329,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
                 <button
                   type="button"
-                  disabled={selectedStation.id <= 1 || subtasks.length <= 1}
+                  disabled={selectedStation.id <= 1}
                   onClick={() =>
                     onMoveSubtaskStation(
                       selectedStation.id,
@@ -347,7 +347,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
                 <button
                   type="button"
-                  disabled={selectedStation.id >= configs.length || subtasks.length <= 1}
+                  disabled={selectedStation.id >= configs.length}
                   onClick={() =>
                     onMoveSubtaskStation(
                       selectedStation.id,
@@ -365,17 +365,12 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
                 <button
                   type="button"
-                  disabled={subtasks.length <= 1}
                   onClick={() =>
                     onDeleteSubtask(selectedStation.id, side, sub.id)
                   }
-                  title={
-                    subtasks.length <= 1
-                      ? 'Debe permanecer al menos 1 subtarea por lado'
-                      : 'Eliminar subtarea'
-                  }
+                  title="Eliminar subtarea"
                   aria-label={`Eliminar subtarea ${sub.name}`}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-35"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -600,20 +595,36 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                         />
                       </td>
                       <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
-                        <span className="mr-1.5 text-[10px] text-slate-400">
-                          ({cfg.leftSubtasks.length})
-                        </span>
-                        <span className="font-medium text-slate-900">
-                          {cfg.leftTimeSec} s
-                        </span>
+                        {cfg.leftSubtasks.length === 0 ? (
+                          <span className="text-[11px] font-medium text-amber-700">
+                            0 s (Sin op.)
+                          </span>
+                        ) : (
+                          <>
+                            <span className="mr-1.5 text-[10px] text-slate-400">
+                              ({cfg.leftSubtasks.length})
+                            </span>
+                            <span className="font-medium text-slate-900">
+                              {cfg.leftTimeSec} s
+                            </span>
+                          </>
+                        )}
                       </td>
                       <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
-                        <span className="mr-1.5 text-[10px] text-slate-400">
-                          ({cfg.rightSubtasks.length})
-                        </span>
-                        <span className="font-medium text-slate-900">
-                          {cfg.rightTimeSec} s
-                        </span>
+                        {cfg.rightSubtasks.length === 0 ? (
+                          <span className="text-[11px] font-medium text-amber-700">
+                            0 s (Sin op.)
+                          </span>
+                        ) : (
+                          <>
+                            <span className="mr-1.5 text-[10px] text-slate-400">
+                              ({cfg.rightSubtasks.length})
+                            </span>
+                            <span className="font-medium text-slate-900">
+                              {cfg.rightTimeSec} s
+                            </span>
+                          </>
+                        )}
                       </td>
                       <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
                         {stats.imbalanceSec.toFixed(1)} s
@@ -628,6 +639,12 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                         {stats.isBottleneck ? (
                           <span className="font-semibold text-rose-700">
                             Cuello de Botella
+                          </span>
+                        ) : !stats.hasLeftOperator || !stats.hasRightOperator ? (
+                          <span className="font-medium text-amber-700">
+                            {stats.operatorCount === 0
+                              ? 'Vacía (0 op.)'
+                              : 'Dispareja (1 op.)'}
                           </span>
                         ) : (
                           <span className="text-emerald-700">Nominal</span>
@@ -831,12 +848,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {allSubtaskRows.map(({ station, side, subtask }) => {
-                    const sideCount =
-                      side === 'left'
-                        ? station.leftSubtasks.length
-                        : station.rightSubtasks.length;
-                    return (
+                  {allSubtaskRows.map(({ station, side, subtask }) => (
                       <tr key={subtask.id} className="hover:bg-slate-50/80">
                         <td className="py-1.5 px-3 font-mono text-slate-700 whitespace-nowrap">
                           {station.code} · {station.name}
@@ -902,7 +914,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
-                              disabled={!subtask.canSwitchSide || sideCount <= 1}
+                              disabled={!subtask.canSwitchSide}
                               onClick={() =>
                                 onMoveSubtaskSide(station.id, side, subtask.id)
                               }
@@ -917,20 +929,18 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                             </button>
                             <button
                               type="button"
-                              disabled={sideCount <= 1}
                               onClick={() =>
                                 onDeleteSubtask(station.id, side, subtask.id)
                               }
                               title="Eliminar subtarea"
-                              className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-35"
+                              className="rounded border border-slate-200 p-1 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
                         </td>
                       </tr>
-                    );
-                  })}
+                  ))}
                 </tbody>
               </table>
             </div>

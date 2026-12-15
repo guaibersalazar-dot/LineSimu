@@ -166,35 +166,51 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-sky-800">
+              <span
+                className={`font-medium ${
+                  analyticsItem.hasLeftOperator ? 'text-sky-800' : 'text-amber-700'
+                }`}
+              >
                 Operador Izquierdo
               </span>
               <span className="font-mono text-slate-700 tabular-nums">
-                {leftMetrics.label}
+                {analyticsItem.hasLeftOperator ? leftMetrics.label : '0.0 / 0.0 s'}
               </span>
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-              <div
-                className={`h-full ${
-                  runtime.leftState === 'waiting_partner'
-                    ? 'bg-amber-500'
-                    : runtime.leftState === 'blocked'
-                      ? 'bg-rose-500'
-                      : 'bg-sky-600'
-                }`}
-                style={{ width: `${leftMetrics.pct}%` }}
-              />
+              {analyticsItem.hasLeftOperator && (
+                <div
+                  className={`h-full ${
+                    runtime.leftState === 'waiting_partner'
+                      ? 'bg-amber-500'
+                      : runtime.leftState === 'blocked'
+                        ? 'bg-rose-500'
+                        : 'bg-sky-600'
+                  }`}
+                  style={{ width: `${leftMetrics.pct}%` }}
+                />
+              )}
             </div>
-            <div className={`mt-0.5 text-[10px] font-medium ${leftStatus.textClass}`}>
-              {leftStatus.label}
+            <div
+              className={`mt-0.5 text-[10px] font-medium ${
+                analyticsItem.hasLeftOperator ? leftStatus.textClass : 'text-amber-700'
+              }`}
+            >
+              {analyticsItem.hasLeftOperator ? leftStatus.label : 'Sin operador asignado'}
             </div>
           </div>
-          <OperatorFigureSvg
-            side="left"
-            state={runtime.leftState}
-            isRunning={isRunning}
-            large
-          />
+          {analyticsItem.hasLeftOperator ? (
+            <OperatorFigureSvg
+              side="left"
+              state={runtime.leftState}
+              isRunning={isRunning}
+              large
+            />
+          ) : (
+            <div className="flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-lg border border-dashed border-amber-400 bg-amber-50/60 text-center font-mono text-[10px] font-semibold text-amber-700">
+              Sin op.
+            </div>
+          )}
         </div>
 
         {/* Conveyor + Large Motorcycle */}
@@ -210,35 +226,51 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-800">
+              <span
+                className={`font-medium ${
+                  analyticsItem.hasRightOperator ? 'text-slate-800' : 'text-amber-700'
+                }`}
+              >
                 Operador Derecho
               </span>
               <span className="font-mono text-slate-700 tabular-nums">
-                {rightMetrics.label}
+                {analyticsItem.hasRightOperator ? rightMetrics.label : '0.0 / 0.0 s'}
               </span>
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-              <div
-                className={`h-full ${
-                  runtime.rightState === 'waiting_partner'
-                    ? 'bg-amber-500'
-                    : runtime.rightState === 'blocked'
-                      ? 'bg-rose-500'
-                      : 'bg-slate-700'
-                }`}
-                style={{ width: `${rightMetrics.pct}%` }}
-              />
+              {analyticsItem.hasRightOperator && (
+                <div
+                  className={`h-full ${
+                    runtime.rightState === 'waiting_partner'
+                      ? 'bg-amber-500'
+                      : runtime.rightState === 'blocked'
+                        ? 'bg-rose-500'
+                        : 'bg-slate-700'
+                  }`}
+                  style={{ width: `${rightMetrics.pct}%` }}
+                />
+              )}
             </div>
-            <div className={`mt-0.5 text-[10px] font-medium ${rightStatus.textClass}`}>
-              {rightStatus.label}
+            <div
+              className={`mt-0.5 text-[10px] font-medium ${
+                analyticsItem.hasRightOperator ? rightStatus.textClass : 'text-amber-700'
+              }`}
+            >
+              {analyticsItem.hasRightOperator ? rightStatus.label : 'Sin operador asignado'}
             </div>
           </div>
-          <OperatorFigureSvg
-            side="right"
-            state={runtime.rightState}
-            isRunning={isRunning}
-            large
-          />
+          {analyticsItem.hasRightOperator ? (
+            <OperatorFigureSvg
+              side="right"
+              state={runtime.rightState}
+              isRunning={isRunning}
+              large
+            />
+          ) : (
+            <div className="flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-lg border border-dashed border-amber-400 bg-amber-50/60 text-center font-mono text-[10px] font-semibold text-amber-700">
+              Sin op.
+            </div>
+          )}
         </div>
       </div>
 
@@ -292,22 +324,28 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
             {station.leftTimeSec} s · Uso {liveUtilLeft.toFixed(0)}%
           </span>
         </div>
-        <ul className="space-y-1 text-[11px] text-slate-600">
-          {station.leftSubtasks.map((sub) => (
-            <li
-              key={sub.id}
-              className="flex items-center justify-between gap-2"
-            >
-              <span className="min-w-0 flex-1 truncate">{sub.name}</span>
-              <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
-              </span>
-              <span className="shrink-0 font-mono text-slate-700 tabular-nums">
-                {sub.timeSec} s
-              </span>
-            </li>
-          ))}
-        </ul>
+        {station.leftSubtasks.length === 0 ? (
+          <div className="text-[11px] font-medium text-amber-700">
+            Sin subtareas (lado sin operador)
+          </div>
+        ) : (
+          <ul className="space-y-1 text-[11px] text-slate-600">
+            {station.leftSubtasks.map((sub) => (
+              <li
+                key={sub.id}
+                className="flex items-center justify-between gap-2"
+              >
+                <span className="min-w-0 flex-1 truncate">{sub.name}</span>
+                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                  {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
+                </span>
+                <span className="shrink-0 font-mono text-slate-700 tabular-nums">
+                  {sub.timeSec} s
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Right Operator Subtasks Summary */}
@@ -320,22 +358,28 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
             {station.rightTimeSec} s · Uso {liveUtilRight.toFixed(0)}%
           </span>
         </div>
-        <ul className="space-y-1 text-[11px] text-slate-600">
-          {station.rightSubtasks.map((sub) => (
-            <li
-              key={sub.id}
-              className="flex items-center justify-between gap-2"
-            >
-              <span className="min-w-0 flex-1 truncate">{sub.name}</span>
-              <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
-              </span>
-              <span className="shrink-0 font-mono text-slate-700 tabular-nums">
-                {sub.timeSec} s
-              </span>
-            </li>
-          ))}
-        </ul>
+        {station.rightSubtasks.length === 0 ? (
+          <div className="text-[11px] font-medium text-amber-700">
+            Sin subtareas (lado sin operador)
+          </div>
+        ) : (
+          <ul className="space-y-1 text-[11px] text-slate-600">
+            {station.rightSubtasks.map((sub) => (
+              <li
+                key={sub.id}
+                className="flex items-center justify-between gap-2"
+              >
+                <span className="min-w-0 flex-1 truncate">{sub.name}</span>
+                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                  {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
+                </span>
+                <span className="shrink-0 font-mono text-slate-700 tabular-nums">
+                  {sub.timeSec} s
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex items-center justify-end pt-2 text-[11px] text-slate-500">
           <button
             type="button"

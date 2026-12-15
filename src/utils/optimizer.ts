@@ -36,6 +36,9 @@ function getSubtaskEffectiveSec(
 
 /**
  * Discrete Subtask-Based Line Balancing Optimizer:
+ * 0. Empty Side Fill: when a station has 0 subtasks on a side ("sin 1 operador"),
+ *    pulls subtasks from the next adjacent station (i + 1 -> i) on the SAME side
+ *    within Takt capacity, cascading down the line when permitted.
  * 1. Intra-station Dual Balancing: moves discrete subtasks (with canSwitchSide = true)
  *    between Left & Right operators within the same station.
  * 2. Inter-station Adjacent Balancing (SAME SIDE ONLY): transfers discrete subtasks
@@ -70,6 +73,89 @@ export function buildBottleneckOptimizationPlan(
     1,
     settings.taktTimeSec - settings.transferTimeSec
   );
+
+  // Step 0: Fill empty station sides ("sin 1 operador") by shifting operations
+  // from the next adjacent station (i + 1 -> i) on the same side within Takt limit.
+  for (let pass = 0; pass < working.length; pass++) {
+    let filledAnyInPass = false;
+
+    for (let i = 0; i < working.length - 1; i++) {
+      for (const side of ['left', 'right'] as const) {
+        const initDst =
+          side === 'left' ? working[i].leftSubtasks : working[i].rightSubtasks;
+        const initSrc =
+          side === 'left'
+            ? working[i + 1].leftSubtasks
+            : working[i + 1].rightSubtasks;
+
+        if (initDst.length > 0 || initSrc.length === 0) continue;
+
+        let safety = 0;
+        while (safety < 50) {
+          safety++;
+          const st = working[i];
+          const nextSt = working[i + 1];
+          const dstList = side === 'left' ? st.leftSubtasks : st.rightSubtasks;
+          const srcList =
+            side === 'left' ? nextSt.leftSubtasks : nextSt.rightSubtasks;
+
+          if (srcList.length === 0) break;
+
+          const currentEff = getEffectiveSide(st, side);
+          const beforeNextSide = getEffectiveSide(nextSt, side);
+
+          let pickIdx = -1;
+          for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
+            const sub = srcList[subIdx];
+            if (currentEff + sub.timeSec <= targetAssemblyCap + 0.01) {
+              pickIdx = subIdx;
+              break;
+            }
+          }
+
+          if (pickIdx < 0 && dstList.length === 0) {
+            let minSec = Infinity;
+            for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
+              if (srcList[subIdx].timeSec < minSec) {
+                minSec = srcList[subIdx].timeSec;
+                pickIdx = subIdx;
+              }
+            }
+          }
+
+          if (pickIdx < 0) break;
+
+          const [moved] = srcList.splice(pickIdx, 1);
+          dstList.push(moved);
+
+          working[i] = syncStationFromSubtasks(st);
+          working[i + 1] = syncStationFromSubtasks(nextSt);
+
+          const afterNextSide = getEffectiveSide(working[i + 1], side);
+          const impact = Number(
+            Math.max(0, beforeNextSide - afterNextSide).toFixed(1)
+          );
+          const sideLabel = side === 'left' ? 'izquierdo' : 'derecho';
+
+          moves.push({
+            id: `fill-empty-${nextSt.id}-${st.id}-${moved.id}-${pass}-${safety}`,
+            type: 'transfer_adjacent',
+            stationId: nextSt.id,
+            targetStationId: st.id,
+            fromSide: side,
+            toSide: side,
+            subtaskName: moved.name,
+            secondsMoved: moved.timeSec,
+            impactSec: impact,
+            description: `Transferir subtarea "${moved.name}" (${moved.timeSec} segundos) de la Estación ${nextSt.id} (${nextSt.name}), lado ${sideLabel}, hacia la Estación ${st.id} (${st.name}), lado ${sideLabel} para rellenar espacio vacío.`,
+          });
+          filledAnyInPass = true;
+        }
+      }
+    }
+
+    if (!filledAnyInPass) break;
+  }
 
   const runIntraStationDualBalance = (
     stationIdx: number,

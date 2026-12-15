@@ -30,6 +30,10 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
 
   const taktBottomPct = (settings.taktTimeSec / maxY) * 100;
   const bottleneckBottomPct = (analytics.effectiveSystemCycleSec / maxY) * 100;
+  const emptySlotHeightPct = Math.min(100, Math.max(22, taktBottomPct));
+  const hasAnyEmptySide = analytics.stations.some(
+    (st) => !st.hasLeftOperator || !st.hasRightOperator
+  );
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5">
@@ -53,6 +57,12 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
             <span className="inline-block h-2.5 w-2.5 rounded-sm bg-slate-700" />
             Operador Derecho
           </span>
+          {hasAnyEmptySide && (
+            <span className="flex items-center gap-1.5 font-medium text-amber-800">
+              <span className="inline-block h-2.5 w-2.5 rounded-sm border border-dashed border-amber-500 bg-amber-50" />
+              Espacio vacío (sin op.)
+            </span>
+          )}
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-0.5 w-4 bg-emerald-600" />
             Takt ({settings.taktTimeSec} s)
@@ -106,11 +116,14 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
           </div>
         )}
 
-        {/* 20 Station Dual Bars */}
+        {/* Station Dual Bars */}
         <div className="relative z-0 flex h-full items-end gap-1.5">
           {analytics.stations.map((st) => {
-            const leftTotal = st.effLeft + settings.transferTimeSec;
-            const rightTotal = st.effRight + settings.transferTimeSec;
+            const hasLeft = st.hasLeftOperator;
+            const hasRight = st.hasRightOperator;
+            const isDispareja = !hasLeft || !hasRight;
+            const leftTotal = hasLeft ? st.effLeft + settings.transferTimeSec : 0;
+            const rightTotal = hasRight ? st.effRight + settings.transferTimeSec : 0;
             const leftH = Math.min(100, (leftTotal / maxY) * 100);
             const rightH = Math.min(100, (rightTotal / maxY) * 100);
             const transferH = Math.min(100, (settings.transferTimeSec / maxY) * 100);
@@ -121,44 +134,73 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
                 key={st.id}
                 type="button"
                 onClick={() => onSelectStation(st.id)}
-                title={`${st.code} ${st.name} · Izq: ${st.effLeft.toFixed(1)}s · Der: ${st.effRight.toFixed(1)}s · Total: ${st.totalStationCycle.toFixed(1)}s`}
+                title={`${st.code} ${st.name} · Izq: ${
+                  hasLeft ? `${st.effLeft.toFixed(1)}s` : 'Sin operador (0s)'
+                } · Der: ${
+                  hasRight ? `${st.effRight.toFixed(1)}s` : 'Sin operador (0s)'
+                } · Total: ${st.totalStationCycle.toFixed(1)}s`}
                 className={`group flex h-full flex-1 flex-col justify-end rounded-t px-0.5 pt-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                   isSelected
                     ? 'bg-sky-50/80 ring-1 ring-sky-500'
                     : st.isBottleneck
                       ? 'bg-rose-50/60'
-                      : 'hover:bg-slate-50'
+                      : isDispareja
+                        ? 'bg-amber-50/50'
+                        : 'hover:bg-slate-50'
                 }`}
               >
                 <div className="flex h-full w-full items-end justify-center gap-0.5">
-                  {/* Left Bar */}
-                  <div
-                    className={`relative w-1/2 rounded-t-sm transition-all ${
-                      st.effLeft + settings.transferTimeSec > settings.taktTimeSec
-                        ? 'bg-rose-600'
-                        : 'bg-sky-600 group-hover:bg-sky-500'
-                    }`}
-                    style={{ height: `${leftH}%` }}
-                  >
+                  {/* Left Bar or Empty Slot */}
+                  {hasLeft ? (
                     <div
-                      className="absolute inset-x-0 bottom-0 bg-slate-900/20"
-                      style={{ height: `${leftH > 0 ? (transferH / leftH) * 100 : 0}%` }}
-                    />
-                  </div>
-                  {/* Right Bar */}
-                  <div
-                    className={`relative w-1/2 rounded-t-sm transition-all ${
-                      st.effRight + settings.transferTimeSec > settings.taktTimeSec
-                        ? 'bg-rose-600'
-                        : 'bg-slate-700 group-hover:bg-slate-600'
-                    }`}
-                    style={{ height: `${rightH}%` }}
-                  >
+                      className={`relative w-1/2 rounded-t-sm transition-all ${
+                        leftTotal > settings.taktTimeSec
+                          ? 'bg-rose-600'
+                          : 'bg-sky-600 group-hover:bg-sky-500'
+                      }`}
+                      style={{ height: `${leftH}%` }}
+                    >
+                      <div
+                        className="absolute inset-x-0 bottom-0 bg-slate-900/20"
+                        style={{ height: `${leftH > 0 ? (transferH / leftH) * 100 : 0}%` }}
+                      />
+                    </div>
+                  ) : (
                     <div
-                      className="absolute inset-x-0 bottom-0 bg-slate-900/25"
-                      style={{ height: `${rightH > 0 ? (transferH / rightH) * 100 : 0}%` }}
-                    />
-                  </div>
+                      className="flex w-1/2 items-center justify-center overflow-hidden rounded-t-sm border border-dashed border-amber-500 bg-amber-50/60"
+                      style={{ height: `${emptySlotHeightPct}%` }}
+                    >
+                      <span className="font-mono text-[8px] font-semibold text-amber-700 [writing-mode:vertical-rl] rotate-180 select-none">
+                        Sin op.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Right Bar or Empty Slot */}
+                  {hasRight ? (
+                    <div
+                      className={`relative w-1/2 rounded-t-sm transition-all ${
+                        rightTotal > settings.taktTimeSec
+                          ? 'bg-rose-600'
+                          : 'bg-slate-700 group-hover:bg-slate-600'
+                      }`}
+                      style={{ height: `${rightH}%` }}
+                    >
+                      <div
+                        className="absolute inset-x-0 bottom-0 bg-slate-900/25"
+                        style={{ height: `${rightH > 0 ? (transferH / rightH) * 100 : 0}%` }}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      className="flex w-1/2 items-center justify-center overflow-hidden rounded-t-sm border border-dashed border-amber-500 bg-amber-50/60"
+                      style={{ height: `${emptySlotHeightPct}%` }}
+                    >
+                      <span className="font-mono text-[8px] font-semibold text-amber-700 [writing-mode:vertical-rl] rotate-180 select-none">
+                        Sin op.
+                      </span>
+                    </div>
+                  )}
                 </div>
               </button>
             );
@@ -168,22 +210,27 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
 
       {/* X-Axis Station Labels */}
       <div className="mt-2 flex items-center gap-1.5 pl-11 pr-2">
-        {analytics.stations.map((st) => (
-          <button
-            key={st.id}
-            type="button"
-            onClick={() => onSelectStation(st.id)}
-            className={`flex-1 text-center font-mono text-[10px] tabular-nums ${
-              st.id === selectedStationId
-                ? 'font-semibold text-sky-700'
-                : st.isBottleneck
-                  ? 'font-semibold text-rose-700'
-                  : 'text-slate-500'
-            }`}
-          >
-            {st.code}
-          </button>
-        ))}
+        {analytics.stations.map((st) => {
+          const isDispareja = !st.hasLeftOperator || !st.hasRightOperator;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => onSelectStation(st.id)}
+              className={`flex-1 text-center font-mono text-[10px] tabular-nums ${
+                st.id === selectedStationId
+                  ? 'font-semibold text-sky-700'
+                  : st.isBottleneck
+                    ? 'font-semibold text-rose-700'
+                    : isDispareja
+                      ? 'font-semibold text-amber-700'
+                      : 'text-slate-500'
+              }`}
+            >
+              {st.code}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

@@ -501,7 +501,7 @@ export default function App() {
         prev.map((st) => {
           if (st.id !== stationId) return st;
           const src = side === 'left' ? st.leftSubtasks : st.rightSubtasks;
-          if (src.length <= 1) return st;
+          if (src.length === 0) return st;
           const list = src.filter((s) => s.id !== subtaskId);
           const updated =
             side === 'left'
@@ -521,7 +521,6 @@ export default function App() {
           if (st.id !== stationId) return st;
           const src = [...(fromSide === 'left' ? st.leftSubtasks : st.rightSubtasks)];
           const dst = [...(fromSide === 'left' ? st.rightSubtasks : st.leftSubtasks)];
-          if (src.length <= 1) return st;
           const idx = src.findIndex((s) => s.id === subtaskId);
           if (idx < 0 || !src[idx].canSwitchSide) return st;
           const [moved] = src.splice(idx, 1);
@@ -555,7 +554,6 @@ export default function App() {
         const fromSt = prev.find((s) => s.id === fromStationId);
         if (!fromSt) return prev;
         const src = side === 'left' ? fromSt.leftSubtasks : fromSt.rightSubtasks;
-        if (src.length <= 1) return prev;
         const moved = src.find((s) => s.id === subtaskId);
         if (!moved) return prev;
 
