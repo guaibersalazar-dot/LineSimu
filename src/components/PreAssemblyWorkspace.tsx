@@ -19,6 +19,7 @@ import {
   DEFAULT_PRE_ASSEMBLY_STATIONS,
   evaluatePreAssemblyStaffing,
   formatDurationVerbose,
+  getPreAssemblyStandardTimeSec,
   getTargetTimeSeconds,
 } from '../data/preAssembly';
 
@@ -51,6 +52,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
   const [newName, setNewName] = useState('');
   const [newTimeSec, setNewTimeSec] = useState(80);
   const [newPeople, setNewPeople] = useState(1);
+  const [newSymmetric, setNewSymmetric] = useState(false);
 
   const targetTimeSec = getTargetTimeSeconds(settings);
   const targetUnits = Math.max(1, Math.round(Number(settings.targetUnits) || 1));
@@ -60,7 +62,10 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
     0
   );
   const totalWorkPerUnitSec = stations.reduce(
-    (acc, s) => acc + Math.max(1, Number(s.timePerUnitSec) || 1),
+    (acc, s) =>
+      acc +
+      getPreAssemblyStandardTimeSec(s.timePerUnitSec) *
+        (s.isSymmetric ? 2 : 1),
     0
   );
 
@@ -111,7 +116,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
         return st;
       }
       const afterEstimatedSec =
-        (beforeEval.targetUnits * ev.timePerUnitSec) / ev.requiredPeople;
+        (ev.requiredUnits * ev.standardTimeSec) / ev.requiredPeople;
       changes.push({
         stationId: st.id,
         code: st.code,
@@ -175,12 +180,14 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
         name,
         timePerUnitSec,
         assignedPeople,
+        isSymmetric: newSymmetric,
       },
     ]);
     setNewCode('');
     setNewName('');
     setNewTimeSec(80);
     setNewPeople(1);
+    setNewSymmetric(false);
     markDirty();
   };
 
@@ -288,9 +295,9 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
           ) : (
             <div className="mt-1 flex items-baseline gap-2 font-mono tabular-nums">
               <span className="text-2xl font-semibold text-slate-900">
-                {totalWorkPerUnitSec.toFixed(0)} s
+                {totalWorkPerUnitSec.toFixed(1)} s
               </span>
-              <span className="text-xs text-slate-500">trabajo / unidad</span>
+              <span className="text-xs text-slate-500">estándar / unidad</span>
             </div>
           )}
         </div>
@@ -695,7 +702,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
 
           <div className="flex flex-col gap-1">
             <label className="text-[11px] font-medium text-slate-600">
-              Tiempo / unidad (seg)
+              Tiempo medido (seg)
             </label>
             <input
               type="number"
@@ -725,6 +732,16 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
             />
           </div>
 
+          <label className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50">
+            <input
+              type="checkbox"
+              checked={newSymmetric}
+              onChange={(e) => setNewSymmetric(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
+            />
+            <span className="font-medium">Simétrico (×2)</span>
+          </label>
+
           <button
             type="submit"
             className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap"
@@ -735,12 +752,12 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
         </form>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-center text-xs">
             <thead>
               <tr className="border-b border-slate-200 text-slate-500">
                 {evaluation && (
-                  <th className="py-2.5 pr-3 font-medium whitespace-nowrap">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <th className="py-2.5 pr-3 text-center font-medium whitespace-nowrap">
+                    <label className="inline-flex cursor-pointer items-center justify-center gap-1.5">
                       <input
                         type="checkbox"
                         checked={allAdjustableSelected}
@@ -753,28 +770,45 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                     </label>
                   </th>
                 )}
-                <th className="py-2.5 pr-3 font-medium">Cod</th>
-                <th className="py-2.5 px-3 font-medium">Estación</th>
-                <th className="py-2.5 px-3 text-right font-medium">
-                  Tiempo / Unidad (seg)
+                <th className="py-2.5 px-3 text-center font-medium">Cod</th>
+                <th className="py-2.5 px-3 text-center font-medium">Estación</th>
+                <th className="py-2.5 px-3 text-center font-medium">
+                  Tiempo Medido (Seg)
                 </th>
-                <th className="py-2.5 px-3 text-right font-medium">
+                <th
+                  className="py-2.5 px-3 text-center font-medium"
+                  title="Calculado automáticamente: Tiempo Medido + 17% (bloqueado)"
+                >
+                  Tiempo Estándar
+                </th>
+                <th
+                  className="py-2.5 px-3 text-center font-medium"
+                  title="Si está activo, requiere el doble de piezas (2× unidades a ensamblar)"
+                >
+                  Pre-Ensamble Simétrico
+                </th>
+                <th className="py-2.5 px-3 text-center font-medium">
                   Cantidad de personas en la estación
                 </th>
-                <th className="py-2.5 px-3 text-right font-medium">
+                <th className="py-2.5 px-3 text-center font-medium">
                   Tiempo estimado ({targetUnits} u.)
                 </th>
-                <th className="py-2.5 px-3 font-medium">
+                <th className="py-2.5 px-3 text-center font-medium">
                   Evaluación y Redistribución
                 </th>
-                <th className="py-2.5 pl-3 text-right font-medium">Eliminar</th>
+                <th className="py-2.5 px-3 text-center font-medium">Eliminar</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {stations.map((st) => {
                 const ev = evalByStationId.get(st.id);
+                const standardSec = getPreAssemblyStandardTimeSec(
+                  st.timePerUnitSec
+                );
+                const isSymmetric = Boolean(st.isSymmetric);
+                const stationUnits = isSymmetric ? targetUnits * 2 : targetUnits;
                 const liveEstSec =
-                  (targetUnits * Math.max(1, Number(st.timePerUnitSec) || 1)) /
+                  (stationUnits * standardSec) /
                   Math.max(1, Math.round(Number(st.assignedPeople) || 1));
                 const hasSuggestedChange = Boolean(ev && ev.deltaPeople !== 0);
                 const isChecked = selectedStationIds.includes(st.id);
@@ -790,7 +824,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                 return (
                   <tr key={st.id} className={`transition-colors ${rowTint}`}>
                     {evaluation && (
-                      <td className="py-2.5 pr-3">
+                      <td className="py-2.5 pr-3 text-center">
                         {hasSuggestedChange && ev ? (
                           <input
                             type="checkbox"
@@ -805,7 +839,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                         )}
                       </td>
                     )}
-                    <td className="py-2.5 pr-3">
+                    <td className="py-2.5 px-3 text-center">
                       <input
                         type="text"
                         value={st.code}
@@ -813,11 +847,11 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                           handleUpdateStation(st.id, { code: e.target.value })
                         }
                         aria-label={`Código de ${st.name}`}
-                        className="w-20 rounded border border-slate-200 bg-white px-2 py-1 font-mono text-xs font-semibold text-slate-900 focus:border-sky-600 focus:outline-none"
+                        className="w-20 rounded border border-slate-200 bg-white px-2 py-1 text-center font-mono text-xs font-semibold text-slate-900 focus:border-sky-600 focus:outline-none"
                       />
                     </td>
 
-                    <td className="py-2.5 px-3">
+                    <td className="py-2.5 px-3 text-center">
                       <input
                         type="text"
                         value={st.name}
@@ -825,11 +859,11 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                           handleUpdateStation(st.id, { name: e.target.value })
                         }
                         aria-label={`Nombre de estación ${st.code}`}
-                        className="w-full min-w-[220px] rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-900 focus:border-sky-600 focus:outline-none"
+                        className="w-full min-w-[220px] rounded border border-slate-200 bg-white px-2 py-1 text-center text-xs font-medium text-slate-900 focus:border-sky-600 focus:outline-none"
                       />
                     </td>
 
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="py-2.5 px-3 text-center">
                       <input
                         type="number"
                         min={1}
@@ -843,12 +877,51 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                             ),
                           })
                         }
-                        aria-label={`Tiempo unitario en segundos de ${st.code}`}
-                        className="w-24 rounded border border-slate-200 bg-white px-2 py-1 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
+                        aria-label={`Tiempo medido en segundos de ${st.code}`}
+                        className="w-24 rounded border border-slate-200 bg-white px-2 py-1 text-center font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
                       />
                     </td>
 
-                    <td className="py-2.5 px-3 text-right">
+                    <td className="py-2.5 px-3 text-center">
+                      <input
+                        type="text"
+                        readOnly
+                        disabled
+                        tabIndex={-1}
+                        value={standardSec.toFixed(2)}
+                        aria-label={`Tiempo estándar en segundos de ${st.code}`}
+                        title="Tiempo Medido + 17% (bloqueado)"
+                        className="w-24 cursor-not-allowed rounded border border-slate-200 bg-slate-100 px-2 py-1 text-center font-mono text-xs font-medium text-slate-600 tabular-nums"
+                      />
+                    </td>
+
+                    <td className="py-2.5 px-3 text-center">
+                      <label className="inline-flex cursor-pointer items-center justify-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={isSymmetric}
+                          onChange={(e) =>
+                            handleUpdateStation(st.id, {
+                              isSymmetric: e.target.checked,
+                            })
+                          }
+                          aria-label={`Pre-Ensamble Simétrico para ${st.code} (doble cantidad: ${targetUnits * 2} piezas)`}
+                          title={
+                            isSymmetric
+                              ? `Activo: ${targetUnits * 2} piezas (doble de ${targetUnits} u.)`
+                              : `Inactivo: ${targetUnits} piezas`
+                          }
+                          className="h-4 w-4 cursor-pointer rounded border-slate-300 text-sky-600 focus:ring-sky-600"
+                        />
+                        {isSymmetric && (
+                          <span className="font-mono text-[10px] font-semibold text-sky-700 tabular-nums">
+                            ×2
+                          </span>
+                        )}
+                      </label>
+                    </td>
+
+                    <td className="py-2.5 px-3 text-center">
                       <input
                         type="number"
                         min={1}
@@ -863,7 +936,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                           })
                         }
                         aria-label={`Cantidad de personas en ${st.code}`}
-                        className={`w-24 rounded border bg-white px-2 py-1 text-right font-mono text-xs font-semibold tabular-nums focus:border-sky-600 focus:outline-none ${
+                        className={`w-24 rounded border bg-white px-2 py-1 text-center font-mono text-xs font-semibold tabular-nums focus:border-sky-600 focus:outline-none ${
                           ev?.status === 'shortage'
                             ? 'border-rose-300 text-rose-700'
                             : ev?.status === 'surplus'
@@ -873,11 +946,18 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                       />
                     </td>
 
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-700 tabular-nums whitespace-nowrap">
-                      {formatDurationVerbose(ev ? ev.estimatedTotalSec : liveEstSec)}
+                    <td className="py-2.5 px-3 text-center font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                      <div>
+                        {formatDurationVerbose(ev ? ev.estimatedTotalSec : liveEstSec)}
+                      </div>
+                      {isSymmetric && (
+                        <div className="text-[10px] text-sky-700 tabular-nums">
+                          {ev ? ev.requiredUnits : stationUnits} piezas (×2)
+                        </div>
+                      )}
                     </td>
 
-                    <td className="py-2.5 px-3">
+                    <td className="py-2.5 px-3 text-center">
                       {!ev ? (
                         <span className="text-slate-400">
                           Presiona Evaluar para verificar
@@ -902,7 +982,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
                       )}
                     </td>
 
-                    <td className="py-2.5 pl-3 text-right">
+                    <td className="py-2.5 px-3 text-center">
                       <button
                         type="button"
                         disabled={stations.length <= 1}

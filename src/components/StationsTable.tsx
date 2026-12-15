@@ -535,19 +535,19 @@ export const StationsTable: React.FC<StationsTableProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full border-collapse text-center text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2.5 pr-2 font-medium">Cód.</th>
-                  <th className="py-2.5 px-2 font-medium">Estación (Editable)</th>
-                  <th className="py-2.5 px-2 font-medium">Zona (Editable)</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Izq. (s)</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Der. (s)</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Desbalance</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Ciclo Total</th>
-                  <th className="py-2.5 px-2 font-medium text-right">Utilización</th>
-                  <th className="py-2.5 px-2 font-medium">Estado</th>
-                  <th className="py-2.5 pl-2 font-medium text-right">Eliminar</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Cód.</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Estación (Editable)</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Zona (Editable)</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Izq. (s)</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Der. (s)</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Desbalance</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Ciclo Total</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Utilización</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Estado</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Eliminar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -565,11 +565,11 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                             : 'hover:bg-slate-50'
                       }`}
                     >
-                      <td className="py-2 pr-2 font-mono font-semibold text-slate-600 tabular-nums">
+                      <td className="py-2 px-2 text-center font-mono font-semibold text-slate-600 tabular-nums">
                         {cfg.code}
                       </td>
                       <td
-                        className="py-2 px-2"
+                        className="py-2 px-2 text-center"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
@@ -580,11 +580,11 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           }
                           onFocus={() => onSelectStation(cfg.id)}
                           aria-label={`Nombre de estación ${cfg.code}`}
-                          className="w-full min-w-[165px] rounded border border-transparent bg-transparent px-2 py-1 font-medium text-slate-900 hover:border-slate-200 focus:border-sky-600 focus:bg-white focus:outline-none"
+                          className="w-full min-w-[165px] rounded border border-transparent bg-transparent px-2 py-1 text-center font-medium text-slate-900 hover:border-slate-200 focus:border-sky-600 focus:bg-white focus:outline-none"
                         />
                       </td>
                       <td
-                        className="py-2 px-2"
+                        className="py-2 px-2 text-center"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
@@ -596,10 +596,10 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           }
                           onFocus={() => onSelectStation(cfg.id)}
                           aria-label={`Zona de estación ${cfg.code}`}
-                          className="w-full min-w-[140px] rounded border border-transparent bg-transparent px-2 py-1 text-slate-700 hover:border-slate-200 focus:border-sky-600 focus:bg-white focus:outline-none"
+                          className="w-full min-w-[140px] rounded border border-transparent bg-transparent px-2 py-1 text-center text-slate-700 hover:border-slate-200 focus:border-sky-600 focus:bg-white focus:outline-none"
                         />
                       </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
                         <span className="mr-1.5 text-[10px] text-slate-400">
                           ({cfg.leftSubtasks.length})
                         </span>
@@ -607,7 +607,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           {cfg.leftTimeSec} s
                         </span>
                       </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
                         <span className="mr-1.5 text-[10px] text-slate-400">
                           ({cfg.rightSubtasks.length})
                         </span>
@@ -615,16 +615,16 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           {cfg.rightTimeSec} s
                         </span>
                       </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
                         {stats.imbalanceSec.toFixed(1)} s
                       </td>
-                      <td className="py-2 px-2 text-right font-mono font-semibold tabular-nums text-slate-900">
+                      <td className="py-2 px-2 text-center font-mono font-semibold tabular-nums text-slate-900">
                         {stats.totalStationCycle.toFixed(1)} s
                       </td>
-                      <td className="py-2 px-2 text-right font-mono tabular-nums text-slate-700">
+                      <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
                         {stats.utilizationPct.toFixed(1)}%
                       </td>
-                      <td className="py-2 px-2 font-medium whitespace-nowrap">
+                      <td className="py-2 px-2 text-center font-medium whitespace-nowrap">
                         {stats.isBottleneck ? (
                           <span className="font-semibold text-rose-700">
                             Cuello de Botella
@@ -634,7 +634,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                         )}
                       </td>
                       <td
-                        className="py-2 pl-2 text-right"
+                        className="py-2 px-2 text-center"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button

@@ -44,7 +44,7 @@ function getOperatorStateColor(state: OperatorState): string {
     case 'waiting_partner':
       return 'text-amber-700';
     case 'waiting_line':
-      return 'text-slate-500';
+      return 'text-red-600';
     case 'blocked':
       return 'text-rose-700';
     case 'starved':

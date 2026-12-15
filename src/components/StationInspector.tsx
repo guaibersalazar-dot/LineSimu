@@ -34,7 +34,7 @@ function getInspectorStateText(state: OperatorState): {
     case 'waiting_partner':
       return { label: 'Esperando pareja', textClass: 'text-amber-700' };
     case 'waiting_line':
-      return { label: 'Esperando línea', textClass: 'text-slate-500' };
+      return { label: 'Esperando línea', textClass: 'text-red-600' };
     case 'blocked':
       return { label: 'Bloqueado', textClass: 'text-rose-700' };
     case 'starved':
@@ -336,8 +336,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
             </li>
           ))}
         </ul>
-        <div className="flex items-center justify-between pt-2 text-[11px] text-slate-500">
-          <span>Ritmo operativo fijo: 100%</span>
+        <div className="flex items-center justify-end pt-2 text-[11px] text-slate-500">
           <button
             type="button"
             onClick={onOpenSubtasksTab}

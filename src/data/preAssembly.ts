@@ -24,6 +24,7 @@ export const DEFAULT_PRE_ASSEMBLY_STATIONS: PreAssemblyStation[] = [
     name: 'Sub-ensamble de Motor y Embrague',
     timePerUnitSec: 135,
     assignedPeople: 1,
+    isSymmetric: false,
   },
   {
     id: 'pe-2',
@@ -31,6 +32,7 @@ export const DEFAULT_PRE_ASSEMBLY_STATIONS: PreAssemblyStation[] = [
     name: 'Armado de Rueda Delantera y Disco',
     timePerUnitSec: 65,
     assignedPeople: 2,
+    isSymmetric: false,
   },
   {
     id: 'pe-3',
@@ -38,6 +40,7 @@ export const DEFAULT_PRE_ASSEMBLY_STATIONS: PreAssemblyStation[] = [
     name: 'Armado de Rueda Trasera y Corona',
     timePerUnitSec: 70,
     assignedPeople: 1,
+    isSymmetric: false,
   },
   {
     id: 'pe-4',
@@ -45,6 +48,7 @@ export const DEFAULT_PRE_ASSEMBLY_STATIONS: PreAssemblyStation[] = [
     name: 'Pre-ensamble de Horquilla y Tija',
     timePerUnitSec: 140,
     assignedPeople: 1,
+    isSymmetric: false,
   },
   {
     id: 'pe-5',
@@ -52,6 +56,7 @@ export const DEFAULT_PRE_ASSEMBLY_STATIONS: PreAssemblyStation[] = [
     name: 'Pre-armado de Tanque y Bomba',
     timePerUnitSec: 55,
     assignedPeople: 2,
+    isSymmetric: false,
   },
   {
     id: 'pe-6',
@@ -59,6 +64,7 @@ export const DEFAULT_PRE_ASSEMBLY_STATIONS: PreAssemblyStation[] = [
     name: 'Preparación de Arnés Eléctrico y Tablero',
     timePerUnitSec: 120,
     assignedPeople: 1,
+    isSymmetric: false,
   },
 ];
 
@@ -80,6 +86,13 @@ export function formatDurationVerbose(totalSec: number): string {
   return parts.length > 0 ? parts.join(' ') : '0 min';
 }
 
+export const PRE_ASSEMBLY_STANDARD_ALLOWANCE = 1.17;
+
+export function getPreAssemblyStandardTimeSec(measuredTimeSec: number): number {
+  const safeMeasured = Math.max(1, Number(measuredTimeSec) || 1);
+  return Number((safeMeasured * PRE_ASSEMBLY_STANDARD_ALLOWANCE).toFixed(2));
+}
+
 export function evaluatePreAssemblyStaffing(
   stations: PreAssemblyStation[],
   settings: PreAssemblySettings
@@ -90,15 +103,19 @@ export function evaluatePreAssemblyStaffing(
 
   const evaluations: PreAssemblyStationEvaluation[] = stations.map((st) => {
     const timePerUnitSec = Math.max(1, Number(st.timePerUnitSec) || 1);
+    const standardTimeSec = getPreAssemblyStandardTimeSec(timePerUnitSec);
+    const isSymmetric = Boolean(st.isSymmetric);
+    const unitMultiplier = isSymmetric ? 2 : 1;
+    const requiredUnits = targetUnits * unitMultiplier;
     const assignedPeople = Math.max(1, Math.round(Number(st.assignedPeople) || 1));
-    const totalStationWorkSec = targetUnits * timePerUnitSec;
+    const totalStationWorkSec = requiredUnits * standardTimeSec;
     const requiredPeople = Math.max(
       1,
       Math.ceil(totalStationWorkSec / targetTimeSec)
     );
     const deltaPeople = requiredPeople - assignedPeople;
     const estimatedTotalSec = totalStationWorkSec / assignedPeople;
-    const effectiveCyclePerUnitSec = timePerUnitSec / assignedPeople;
+    const effectiveCyclePerUnitSec = (standardTimeSec * unitMultiplier) / assignedPeople;
     const meetsTarget = estimatedTotalSec <= targetTimeSec + 0.01;
 
     let status: PreAssemblyStationEvaluation['status'] = 'ok';
@@ -110,6 +127,9 @@ export function evaluatePreAssemblyStaffing(
       code: st.code,
       name: st.name,
       timePerUnitSec,
+      standardTimeSec,
+      isSymmetric,
+      requiredUnits,
       assignedPeople,
       requiredPeople,
       deltaPeople,
@@ -217,6 +237,7 @@ export function loadPreStations(): PreAssemblyStation[] {
             1,
             Math.round(Number(item.assignedPeople) || 1)
           ),
+          isSymmetric: Boolean(item.isSymmetric),
         }));
       }
     }

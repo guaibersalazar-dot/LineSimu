@@ -4,6 +4,7 @@ export interface PreAssemblyStation {
   name: string;
   timePerUnitSec: number;
   assignedPeople: number;
+  isSymmetric?: boolean;
 }
 
 export interface PreAssemblySettings {
@@ -19,6 +20,9 @@ export interface PreAssemblyStationEvaluation {
   code: string;
   name: string;
   timePerUnitSec: number;
+  standardTimeSec: number;
+  isSymmetric: boolean;
+  requiredUnits: number;
   assignedPeople: number;
   requiredPeople: number;
   deltaPeople: number; // requiredPeople - assignedPeople (>0 shortage, <0 surplus, 0 ok)

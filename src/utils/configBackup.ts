@@ -161,6 +161,7 @@ function normalizePreStations(raw: unknown): PreAssemblyStation[] | null {
         1,
         Math.round(Number(obj.assignedPeople) || 1)
       ),
+      isSymmetric: Boolean(obj.isSymmetric),
     };
   });
 }

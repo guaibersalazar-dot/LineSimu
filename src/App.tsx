@@ -28,16 +28,20 @@ import { StationsTable } from './components/StationsTable';
 import { BottleneckOptimizer } from './components/BottleneckOptimizer';
 import { MotorcycleUnitSvg } from './components/MotorcycleUnitSvg';
 import { PreAssemblyWorkspace } from './components/PreAssemblyWorkspace';
+import { PreAssemblyChart } from './components/PreAssemblyChart';
 import {
   ReportWorkspace,
   ReportWorkspaceHandle,
 } from './components/ReportWorkspace';
 import {
   AppliedPreAssemblySummary,
+  PreAssemblyEvaluationResult,
   PreAssemblySettings,
   PreAssemblyStation,
 } from './types/preAssembly';
 import {
+  evaluatePreAssemblyStaffing,
+  formatDurationVerbose,
   loadPreAppliedSummary,
   loadPreSettings,
   loadPreStations,
@@ -722,6 +726,50 @@ export default function App() {
     );
   }, [beforeOptimizerAnalytics, settings.taktTimeSec, analytics.effectiveSystemCycleSec]);
 
+  const preAssemblyComparison = useMemo(() => {
+    const hasAppliedChanges = Boolean(
+      preAppliedSummary && preAppliedSummary.changes.length > 0
+    );
+
+    let initialEval = evaluatePreAssemblyStaffing(preStations, preSettings);
+    let finalEval: PreAssemblyEvaluationResult;
+
+    if (hasAppliedChanges && preAppliedSummary) {
+      const beforePeopleById = new Map(
+        preAppliedSummary.changes.map((chg) => [chg.stationId, chg.beforePeople])
+      );
+      const initialStations = preStations.map((st) => {
+        const prevPeople = beforePeopleById.get(st.id);
+        return prevPeople !== undefined
+          ? { ...st, assignedPeople: prevPeople }
+          : st;
+      });
+      initialEval = evaluatePreAssemblyStaffing(initialStations, preSettings);
+      finalEval = evaluatePreAssemblyStaffing(preStations, preSettings);
+    } else {
+      const projectedStations = preStations.map((st, idx) => ({
+        ...st,
+        assignedPeople:
+          initialEval.stations[idx]?.requiredPeople ?? st.assignedPeople,
+      }));
+      finalEval = evaluatePreAssemblyStaffing(projectedStations, preSettings);
+    }
+
+    const maxEstMin = Math.max(
+      initialEval.targetTimeSec / 60,
+      ...initialEval.stations.map((s) => s.estimatedTotalSec / 60),
+      ...finalEval.stations.map((s) => s.estimatedTotalSec / 60)
+    );
+    const sharedMaxYMin = Math.max(10, Math.ceil((maxEstMin * 1.18) / 10) * 10);
+
+    return {
+      hasAppliedChanges,
+      initialEval,
+      finalEval,
+      sharedMaxYMin,
+    };
+  }, [preStations, preSettings, preAppliedSummary]);
+
   const selectedStation = configs[selectedStationId - 1] ?? configs[0];
   const selectedRuntime = simState.stations[selectedStationId - 1] ?? simState.stations[0];
   const selectedAnalytics = analytics.stations[selectedStationId - 1] ?? analytics.stations[0];
@@ -754,7 +802,7 @@ export default function App() {
                   : 'border-transparent hover:text-slate-900'
               }`}
             >
-              Planta en Vivo
+              Simulación en Tiempo Real
             </button>
             <button
               type="button"
@@ -765,7 +813,7 @@ export default function App() {
                   : 'border-transparent hover:text-slate-900'
               }`}
             >
-              Optimizador
+              Balance de Línea
             </button>
             <button
               type="button"
@@ -798,7 +846,7 @@ export default function App() {
                   : 'border-transparent hover:text-slate-900'
               }`}
             >
-              Tabla de Estaciones
+              Ensamble
             </button>
             <button
               type="button"
@@ -883,11 +931,11 @@ export default function App() {
         <div className="print-hidden flex lg:hidden items-center gap-1 overflow-x-auto rounded-lg bg-slate-200/70 p-1">
           {(
             [
-              ['floor', 'Planta en Vivo'],
-              ['optimizer', 'Optimizador'],
+              ['floor', 'Simulación en Tiempo Real'],
+              ['optimizer', 'Balance de Línea'],
               ['preassembly', 'Pre-Ensamble'],
               ['yamazumi', 'Grafico'],
-              ['table', 'Tabla de Estaciones'],
+              ['table', 'Ensamble'],
               ['report', 'Informe'],
             ] as const
           ).map(([key, label]) => (
@@ -1360,6 +1408,36 @@ export default function App() {
                     onSelectStation={setSelectedStationId}
                   />
                 )}
+
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <PreAssemblyChart
+                    evaluation={preAssemblyComparison.initialEval}
+                    maxYMinOverride={preAssemblyComparison.sharedMaxYMin}
+                    title={`Tiempo Estimado por Estación vs. Tiempo Meta (${preAssemblyComparison.initialEval.targetUnits} u.)`}
+                    badgeText={
+                      preAssemblyComparison.hasAppliedChanges
+                        ? 'Condición Inicial (Antes de aplicar cambios)'
+                        : 'Condición Inicial (Sin aplicar cambios)'
+                    }
+                    badgeTone="initial"
+                    subtitle={`Meta: ${formatDurationVerbose(preAssemblyComparison.initialEval.targetTimeSec)} · Personal: ${preAssemblyComparison.initialEval.totalAssignedPeople} pers. · Tiempo estimado: ${formatDurationVerbose(preAssemblyComparison.initialEval.estimatedMakespanSec)}`}
+                  />
+
+                  <PreAssemblyChart
+                    evaluation={preAssemblyComparison.finalEval}
+                    maxYMinOverride={preAssemblyComparison.sharedMaxYMin}
+                    title={`Tiempo Estimado por Estación vs. Tiempo Meta (${preAssemblyComparison.finalEval.targetUnits} u.)`}
+                    badgeText={
+                      preAssemblyComparison.hasAppliedChanges
+                        ? 'Condición Final (Cambios aplicados)'
+                        : 'Condición Final (Si se aplican las mejoras)'
+                    }
+                    badgeTone={
+                      preAssemblyComparison.hasAppliedChanges ? 'applied' : 'projected'
+                    }
+                    subtitle={`Meta: ${formatDurationVerbose(preAssemblyComparison.finalEval.targetTimeSec)} · Personal: ${preAssemblyComparison.finalEval.totalAssignedPeople} pers. · Tiempo estimado: ${formatDurationVerbose(preAssemblyComparison.finalEval.estimatedMakespanSec)}`}
+                  />
+                </div>
               </div>
             )}
 

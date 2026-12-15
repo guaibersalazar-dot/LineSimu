@@ -387,6 +387,7 @@ const ReportPreAssemblySvg: React.FC<ReportPreAssemblySvgProps> = ({
                 fontFamily="IBM Plex Mono, monospace"
               >
                 {st.code}
+                {st.isSymmetric ? ' ×2' : ''}
               </text>
               <text
                 x={cx}
@@ -1370,7 +1371,12 @@ export const ReportWorkspace = forwardRef<
                       <span className="truncate text-slate-700">
                         <span className="font-mono font-semibold text-slate-900">
                           {st.code}
-                        </span>{' '}
+                        </span>
+                        {st.isSymmetric && (
+                          <span className="ml-1 font-mono text-[10px] font-semibold text-sky-700">
+                            ×2
+                          </span>
+                        )}{' '}
                         {st.name}
                       </span>
                       <span
