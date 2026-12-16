@@ -119,7 +119,8 @@
   }
 
   #printable-report-sheet,
-  #printable-report-sheet-2 {
+  #printable-report-sheet-2,
+  #printable-report-sheet-3 {
     width: 100% !important;
     max-width: none !important;
     border: none !important;
@@ -131,7 +132,8 @@
     break-inside: avoid !important;
   }
 
-  #printable-report-sheet-2 {
+  #printable-report-sheet-2,
+  #printable-report-sheet-3 {
     page-break-before: always !important;
     break-before: page !important;
   }

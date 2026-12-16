@@ -25,6 +25,7 @@ import {
   evaluatePreAssemblyStaffing,
   formatDurationVerbose,
 } from '../data/preAssembly';
+import { ReportOptimizerCardsPage } from './ReportOptimizerCardsPage';
 
 export interface ReportWorkspaceHandle {
   openPrintDialog: () => void;
@@ -545,6 +546,7 @@ export const ReportWorkspace = forwardRef<
 
     const sheet1Ref = useRef<HTMLElement | null>(null);
     const sheet2Ref = useRef<HTMLElement | null>(null);
+    const sheet3Ref = useRef<HTMLElement | null>(null);
     const page1CoreRef = useRef<HTMLDivElement | null>(null);
     const topHeaderAndKpisRef = useRef<HTMLDivElement | null>(null);
     const leftChartsColRef = useRef<HTMLDivElement | null>(null);
@@ -553,6 +555,7 @@ export const ReportWorkspace = forwardRef<
     const changesSectionRef = useRef<HTMLElement | null>(null);
 
     const [splitToTwoPages, setSplitToTwoPages] = useState(false);
+    const totalReportPages = (splitToTwoPages ? 2 : 1) + 1;
     const [yamazumiSvgHeight, setYamazumiSvgHeight] = useState<number>(138);
     const [showPrintOptions, setShowPrintOptions] = useState(false);
     const [previewPages, setPreviewPages] = useState<string[]>([]);
@@ -671,6 +674,15 @@ export const ReportWorkspace = forwardRef<
       if (splitToTwoPages && sheet2Ref.current) {
         pages.push(
           await toPng(sheet2Ref.current, {
+            pixelRatio: 2,
+            backgroundColor: '#ffffff',
+            skipFonts: true,
+          })
+        );
+      }
+      if (sheet3Ref.current) {
+        pages.push(
+          await toPng(sheet3Ref.current, {
             pixelRatio: 2,
             backgroundColor: '#ffffff',
             skipFonts: true,
@@ -821,11 +833,7 @@ export const ReportWorkspace = forwardRef<
           );
         });
 
-        pdf.save(
-          pages.length > 1
-            ? 'Prologin_Informe_2_Hojas.pdf'
-            : 'Prologin_Informe_1_Hoja.pdf'
-        );
+        pdf.save(`Prologin_Informe_${pages.length}_Hojas.pdf`);
         setShowPrintOptions(false);
       } catch {
         setPrintError(
@@ -851,7 +859,7 @@ export const ReportWorkspace = forwardRef<
         window.removeEventListener('beforeprint', onBefore);
         if (!opened) {
           setPrintError(
-            `El navegador restringe el diálogo nativo de impresión dentro de esta vista integrada. Usa "Guardar como PDF (${splitToTwoPages ? '2 Hojas' : '1 Hoja'})" para descargarlo e imprimirlo.`
+            `El navegador restringe el diálogo nativo de impresión dentro de esta vista integrada. Usa "Guardar como PDF (${totalReportPages} Hojas)" para descargarlo e imprimirlo.`
           );
         }
       }, 150);
@@ -1243,7 +1251,7 @@ export const ReportWorkspace = forwardRef<
         >
           <div ref={page1CoreRef} className="space-y-3.5 print:space-y-2">
             <div ref={topHeaderAndKpisRef} className="space-y-3.5 print:space-y-2">
-              {renderSheetHeader(1, splitToTwoPages ? 2 : 1)}
+              {renderSheetHeader(1, totalReportPages)}
 
           {/* Metrics Grid (6 Selected KPIs) */}
           <section aria-label="Resumen completo de métricas">
@@ -1448,10 +1456,24 @@ export const ReportWorkspace = forwardRef<
             id="printable-report-sheet-2"
             className="mx-auto max-w-[1340px] space-y-3.5 rounded-xl border border-slate-300 bg-white p-5 shadow-sm print:space-y-2 print:p-0"
           >
-            {renderSheetHeader(2, 2)}
+            {renderSheetHeader(2, totalReportPages)}
             {changesSummarySection}
           </article>
         )}
+
+        {/* Sheet 3: Visual Explanation of Optimizer Results & Station Cards */}
+        <article
+          ref={sheet3Ref}
+          id="printable-report-sheet-3"
+          className="mx-auto max-w-[1340px] space-y-3.5 rounded-xl border border-slate-300 bg-white p-5 shadow-sm print:space-y-2 print:p-0"
+        >
+          {renderSheetHeader(totalReportPages, totalReportPages)}
+          <ReportOptimizerCardsPage
+            plan={optimizerComparisonPlan}
+            isApplied={Boolean(appliedOptimizerPlan)}
+            taktTimeSec={settings.taktTimeSec}
+          />
+        </article>
 
         {/* Print Options Screen / Modal */}
         {showPrintOptions && (
@@ -1469,8 +1491,7 @@ export const ReportWorkspace = forwardRef<
                     id="print-options-title"
                     className="text-sm font-semibold text-slate-900"
                   >
-                    Opciones de Impresión (
-                    {splitToTwoPages ? '2 Hojas' : '1 Hoja'})
+                    Opciones de Impresión ({totalReportPages} Hojas)
                   </h2>
                 </div>
                 <button
@@ -1548,8 +1569,7 @@ export const ReportWorkspace = forwardRef<
                     {printOrientation === 'landscape'
                       ? 'Horizontal'
                       : 'Vertical'}{' '}
-                    · Márgenes {printMarginMm} mm ·{' '}
-                    {splitToTwoPages ? '2 hojas' : '1 hoja'}
+                    · Márgenes {printMarginMm} mm · {totalReportPages} hojas
                   </p>
                 </div>
 
@@ -1639,20 +1659,20 @@ export const ReportWorkspace = forwardRef<
                     <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
                       {splitToTwoPages ? (
                         <>
-                          Los resultados y cambios del Optimizador y Pre-Ensamble
-                          pasan automáticamente a la{' '}
-                          <strong className="text-slate-800">Hoja 2</strong> con
-                          los mismos parámetros de papel, orientación y márgenes
-                          de la Hoja 1.
+                          La <strong className="text-slate-800">Hoja 2</strong>{' '}
+                          conserva el detalle completo del Optimizador y
+                          Pre-Ensamble, y la{' '}
+                          <strong className="text-slate-800">Hoja 3</strong>{' '}
+                          presenta los cambios del Optimizador explicados
+                          visualmente por estación.
                         </>
                       ) : (
                         <>
-                          El informe se ajusta automáticamente a{' '}
-                          <strong className="text-slate-800">
-                            1 sola hoja
-                          </strong>
-                          . Si los cambios superan el espacio disponible,
-                          bajarán automáticamente a una Hoja 2.
+                          La <strong className="text-slate-800">Hoja 1</strong>{' '}
+                          incluye los indicadores, gráficas y resumen, y la{' '}
+                          <strong className="text-slate-800">Hoja 2</strong>{' '}
+                          presenta los cambios del Optimizador explicados
+                          visualmente por estación.
                         </>
                       )}
                     </div>
@@ -1677,7 +1697,7 @@ export const ReportWorkspace = forwardRef<
                       <Download className="h-4 w-4" />
                       {isSavingPdf
                         ? 'Generando PDF...'
-                        : `Guardar como PDF (${splitToTwoPages ? '2 Hojas' : '1 Hoja'})`}
+                        : `Guardar como PDF (${totalReportPages} Hojas)`}
                     </button>
                     <button
                       type="button"
