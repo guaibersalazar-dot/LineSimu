@@ -107,6 +107,7 @@ export function buildBottleneckOptimizationPlan(
           let pickIdx = -1;
           for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
             const sub = srcList[subIdx];
+            if (sub.lockedToStation) continue;
             if (currentEff + sub.timeSec <= targetAssemblyCap + 0.01) {
               pickIdx = subIdx;
               break;
@@ -116,6 +117,7 @@ export function buildBottleneckOptimizationPlan(
           if (pickIdx < 0 && dstList.length === 0) {
             let minSec = Infinity;
             for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
+              if (srcList[subIdx].lockedToStation) continue;
               if (srcList[subIdx].timeSec < minSec) {
                 minSec = srcList[subIdx].timeSec;
                 pickIdx = subIdx;
@@ -273,6 +275,7 @@ export function buildBottleneckOptimizationPlan(
 
       for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
         const sub = srcList[subIdx];
+        if (sub.lockedToStation) continue;
         const origin = originMap.get(sub.id);
 
         for (const neighborIdx of candidateNeighbors) {
@@ -376,6 +379,7 @@ export function buildBottleneckOptimizationPlan(
         let picked: { neighborIdx: number; subIdx: number; newNbSide: number; afterSide: number } | null = null;
         for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
           const sub = srcList[subIdx];
+          if (sub.lockedToStation) continue;
           const origin = originMap.get(sub.id);
           for (const neighborIdx of neighborIndices) {
             const nb = working[neighborIdx];
@@ -458,12 +462,13 @@ export function buildBottleneckOptimizationPlan(
         const currentEffSide = getEffectiveSide(st, side);
         const excess = currentEffSide - targetAssemblyCap;
 
-        // Pick best candidate subtask to displace forward to station i + 1 (same side)
-        let bestIdx = 0;
+        // Pick best candidate subtask (unlocked) to displace forward to station i + 1 (same side)
+        let bestIdx = -1;
         let bestScore: [number, number, number] | null = null;
 
         for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
           const sub = srcList[subIdx];
+          if (sub.lockedToStation) continue;
           const origin = originMap.get(sub.id);
           const hops = origin ? Math.abs(st.id - origin.stationId) : 0;
           const subEff = getSubtaskEffectiveSec(st, side, sub);
@@ -484,6 +489,8 @@ export function buildBottleneckOptimizationPlan(
             bestIdx = subIdx;
           }
         }
+
+        if (bestIdx < 0) break;
 
         // Create a new station at the end of the line if we are at the last station
         if (i + 1 >= working.length) {

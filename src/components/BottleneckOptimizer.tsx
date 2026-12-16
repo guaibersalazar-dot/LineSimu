@@ -58,7 +58,7 @@ export const BottleneckOptimizer: React.FC<BottleneckOptimizerProps> = ({
             Optimizador (Balanceo por Subtareas)
           </h2>
           <p className="text-xs text-slate-500">
-            Dentro de una misma estación solo cambia entre lado izquierdo y derecho las subtareas habilitadas. Entre estaciones adyacentes solo transfiere subtareas al mismo lado (izquierdo con izquierdo y derecho con derecho); si un lado queda vacío (sin operador), corre las operaciones de la estación siguiente para rellenarlo cuando está permitido, y si es necesario para no sobrepasar el Takt Time crea nuevas estaciones al final de la línea.
+            Dentro de una misma estación solo cambia entre lado izquierdo y derecho las subtareas habilitadas. Entre estaciones adyacentes solo transfiere subtareas sin Bloqueo al mismo lado (izquierdo con izquierdo y derecho con derecho); si un lado queda vacío (sin operador), corre las operaciones permitidas de la estación siguiente para rellenarlo, y si es necesario para no sobrepasar el Takt Time crea nuevas estaciones al final de la línea.
           </p>
         </div>
 

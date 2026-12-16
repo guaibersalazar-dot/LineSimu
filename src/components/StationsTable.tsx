@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  Lock,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -20,7 +21,8 @@ interface StationsTableProps {
     side: 'left' | 'right',
     name: string,
     timeSec: number,
-    canSwitchSide: boolean
+    canSwitchSide: boolean,
+    lockedToStation?: boolean
   ) => void;
   onUpdateSubtask: (
     stationId: number,
@@ -77,9 +79,11 @@ export const StationsTable: React.FC<StationsTableProps> = ({
   const [newLeftName, setNewLeftName] = useState('');
   const [newLeftSec, setNewLeftSec] = useState(8);
   const [newLeftCanSwitch, setNewLeftCanSwitch] = useState(true);
+  const [newLeftLocked, setNewLeftLocked] = useState(false);
   const [newRightName, setNewRightName] = useState('');
   const [newRightSec, setNewRightSec] = useState(8);
   const [newRightCanSwitch, setNewRightCanSwitch] = useState(true);
+  const [newRightLocked, setNewRightLocked] = useState(false);
 
   // Global add-subtask draft
   const [globalAddStationId, setGlobalAddStationId] = useState<number>(
@@ -89,6 +93,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
   const [globalAddName, setGlobalAddName] = useState('');
   const [globalAddSec, setGlobalAddSec] = useState(8);
   const [globalAddCanSwitch, setGlobalAddCanSwitch] = useState(true);
+  const [globalAddLocked, setGlobalAddLocked] = useState(false);
 
   const uniqueZones = useMemo(() => {
     const set = new Set<string>(DEFAULT_ZONES);
@@ -145,11 +150,13 @@ export const StationsTable: React.FC<StationsTableProps> = ({
       'left',
       trimmed,
       Math.max(1, Math.min(60, Number(newLeftSec) || 1)),
-      newLeftCanSwitch
+      newLeftCanSwitch,
+      newLeftLocked
     );
     setNewLeftName('');
     setNewLeftSec(8);
     setNewLeftCanSwitch(true);
+    setNewLeftLocked(false);
   };
 
   const handleAddRight = (e: React.FormEvent) => {
@@ -161,11 +168,13 @@ export const StationsTable: React.FC<StationsTableProps> = ({
       'right',
       trimmed,
       Math.max(1, Math.min(60, Number(newRightSec) || 1)),
-      newRightCanSwitch
+      newRightCanSwitch,
+      newRightLocked
     );
     setNewRightName('');
     setNewRightSec(8);
     setNewRightCanSwitch(true);
+    setNewRightLocked(false);
   };
 
   const handleGlobalAdd = (e: React.FormEvent) => {
@@ -177,11 +186,13 @@ export const StationsTable: React.FC<StationsTableProps> = ({
       globalAddSide,
       trimmed,
       Math.max(1, Math.min(60, Number(globalAddSec) || 1)),
-      globalAddCanSwitch
+      globalAddCanSwitch,
+      globalAddLocked
     );
     setGlobalAddName('');
     setGlobalAddSec(8);
     setGlobalAddCanSwitch(true);
+    setGlobalAddLocked(false);
   };
 
   const allSubtaskRows = useMemo(() => {
@@ -224,11 +235,13 @@ export const StationsTable: React.FC<StationsTableProps> = ({
     const nameVal = isLeft ? newLeftName : newRightName;
     const secVal = isLeft ? newLeftSec : newRightSec;
     const canSwitchVal = isLeft ? newLeftCanSwitch : newRightCanSwitch;
+    const lockedVal = isLeft ? newLeftLocked : newRightLocked;
     const setNameVal = isLeft ? setNewLeftName : setNewRightName;
     const setSecVal = isLeft ? setNewLeftSec : setNewRightSec;
     const setCanSwitchVal = isLeft
       ? setNewLeftCanSwitch
       : setNewRightCanSwitch;
+    const setLockedVal = isLeft ? setNewLeftLocked : setNewRightLocked;
 
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3.5">
@@ -243,7 +256,8 @@ export const StationsTable: React.FC<StationsTableProps> = ({
             </h4>
             <span className="text-[11px] text-slate-500">
               {subtasks.length} {subtasks.length === 1 ? 'subtarea' : 'subtareas'} ·{' '}
-              {subtasks.filter((s) => s.canSwitchSide).length} con cambio L↔R
+              {subtasks.filter((s) => s.canSwitchSide).length} L↔R ·{' '}
+              {subtasks.filter((s) => s.lockedToStation).length} bloqueadas
             </span>
           </div>
           <div className="text-right">
@@ -295,6 +309,29 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   <span>L↔R</span>
                 </label>
 
+                <label
+                  title="Bloqueo de estación: si está activa, esta subtarea solo puede realizarse en esta estación y el optimizador no la moverá a estaciones adyacentes"
+                  className={`flex shrink-0 cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                    sub.lockedToStation
+                      ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(sub.lockedToStation)}
+                    onChange={(e) =>
+                      onUpdateSubtask(selectedStation.id, side, sub.id, {
+                        lockedToStation: e.target.checked,
+                      })
+                    }
+                    aria-label={`Bloqueo de estación para ${sub.name}`}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
+                  />
+                  <Lock className="h-3 w-3 shrink-0" />
+                  <span>Bloqueo</span>
+                </label>
+
                 <input
                   type="number"
                   min={1}
@@ -329,7 +366,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
                 <button
                   type="button"
-                  disabled={selectedStation.id <= 1}
+                  disabled={selectedStation.id <= 1 || Boolean(sub.lockedToStation)}
                   onClick={() =>
                     onMoveSubtaskStation(
                       selectedStation.id,
@@ -338,16 +375,23 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                       sub.id
                     )
                   }
-                  title={`Mover a E${String(selectedStation.id - 1).padStart(2, '0')}`}
+                  title={
+                    sub.lockedToStation
+                      ? 'Bloqueo activo: esta subtarea solo se puede hacer en esta estación'
+                      : `Mover a E${String(selectedStation.id - 1).padStart(2, '0')}`
+                  }
                   aria-label={`Mover ${sub.name} a estación anterior`}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                 </button>
 
                 <button
                   type="button"
-                  disabled={selectedStation.id >= configs.length}
+                  disabled={
+                    selectedStation.id >= configs.length ||
+                    Boolean(sub.lockedToStation)
+                  }
                   onClick={() =>
                     onMoveSubtaskStation(
                       selectedStation.id,
@@ -356,9 +400,13 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                       sub.id
                     )
                   }
-                  title={`Mover a E${String(selectedStation.id + 1).padStart(2, '0')}`}
+                  title={
+                    sub.lockedToStation
+                      ? 'Bloqueo activo: esta subtarea solo se puede hacer en esta estación'
+                      : `Mover a E${String(selectedStation.id + 1).padStart(2, '0')}`
+                  }
                   aria-label={`Mover ${sub.name} a estación siguiente`}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
                 >
                   <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -402,6 +450,23 @@ export const StationsTable: React.FC<StationsTableProps> = ({
               className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
             />
             <span>L↔R</span>
+          </label>
+          <label
+            title="Bloquear esta subtarea en la estación actual para que no pueda moverse entre estaciones adyacentes"
+            className={`flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs ${
+              lockedVal
+                ? 'border-amber-300 bg-amber-50 font-medium text-amber-800'
+                : 'border-slate-200 bg-white text-slate-700'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={lockedVal}
+              onChange={(e) => setLockedVal(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
+            />
+            <Lock className="h-3 w-3 shrink-0" />
+            <span>Bloqueo</span>
           </label>
           <input
             type="number"
@@ -814,6 +879,23 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   />
                   <span>L↔R</span>
                 </label>
+                <label
+                  title="Bloquear en la estación seleccionada"
+                  className={`flex h-8 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs ${
+                    globalAddLocked
+                      ? 'border-amber-300 bg-amber-50 font-medium text-amber-800'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={globalAddLocked}
+                    onChange={(e) => setGlobalAddLocked(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
+                  />
+                  <Lock className="h-3 w-3 shrink-0" />
+                  <span>Bloqueo</span>
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -843,6 +925,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                     <th className="py-2 px-3 font-medium">Lado</th>
                     <th className="py-2 px-3 font-medium">Subtarea</th>
                     <th className="py-2 px-3 font-medium text-center">Cambia lado (L↔R)</th>
+                    <th className="py-2 px-3 font-medium text-center">Bloqueo</th>
                     <th className="py-2 px-3 font-medium text-right">Tiempo (s)</th>
                     <th className="py-2 px-3 font-medium text-right">Acciones</th>
                   </tr>
@@ -891,6 +974,32 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                               className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
                             />
                             <span>{subtask.canSwitchSide ? 'Habilitado' : 'Fijo'}</span>
+                          </label>
+                        </td>
+                        <td className="py-1.5 px-3 text-center">
+                          <label
+                            title="Bloqueo de estación: impide mover la subtarea entre estaciones adyacentes"
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] ${
+                              subtask.lockedToStation
+                                ? 'border-amber-300 bg-amber-50 font-medium text-amber-800'
+                                : 'border-transparent text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(subtask.lockedToStation)}
+                              onChange={(e) =>
+                                onUpdateSubtask(station.id, side, subtask.id, {
+                                  lockedToStation: e.target.checked,
+                                })
+                              }
+                              aria-label={`Bloqueo de estación para ${subtask.name}`}
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
+                            />
+                            <Lock className="h-3 w-3 shrink-0" />
+                            <span>
+                              {subtask.lockedToStation ? 'Bloqueo' : 'Libre'}
+                            </span>
                           </label>
                         </td>
                         <td className="py-1.5 px-3 text-right">

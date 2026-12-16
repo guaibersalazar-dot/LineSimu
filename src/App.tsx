@@ -447,7 +447,8 @@ export default function App() {
       side: 'left' | 'right',
       name: string,
       timeSec: number,
-      canSwitchSide = true
+      canSwitchSide = true,
+      lockedToStation = false
     ) => {
       const newSub: Subtask = {
         id: `sub-${stationId}-${side}-${Date.now()}-${Math.random()
@@ -456,6 +457,7 @@ export default function App() {
         name,
         timeSec: Math.max(1, Math.round(timeSec)),
         canSwitchSide,
+        lockedToStation,
       };
       setConfigs((prev) =>
         prev.map((st) => {
@@ -555,7 +557,7 @@ export default function App() {
         if (!fromSt) return prev;
         const src = side === 'left' ? fromSt.leftSubtasks : fromSt.rightSubtasks;
         const moved = src.find((s) => s.id === subtaskId);
-        if (!moved) return prev;
+        if (!moved || moved.lockedToStation) return prev;
 
         return prev.map((st) => {
           if (st.id === fromStationId) {

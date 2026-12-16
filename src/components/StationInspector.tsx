@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, ArrowLeft } from 'lucide-react';
+import { ArrowRight, ArrowLeft, Lock } from 'lucide-react';
 import { DEFAULT_ZONES } from '../data/stations';
 import {
   LineAnalytics,
@@ -336,6 +336,11 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                 className="flex items-center justify-between gap-2"
               >
                 <span className="min-w-0 flex-1 truncate">{sub.name}</span>
+                {sub.lockedToStation && (
+                  <span title="Bloqueo de estación activo">
+                    <Lock className="h-3 w-3 shrink-0 text-amber-700" />
+                  </span>
+                )}
                 <span className="shrink-0 font-mono text-[10px] text-slate-400">
                   {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
                 </span>
@@ -370,6 +375,11 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
                 className="flex items-center justify-between gap-2"
               >
                 <span className="min-w-0 flex-1 truncate">{sub.name}</span>
+                {sub.lockedToStation && (
+                  <span title="Bloqueo de estación activo">
+                    <Lock className="h-3 w-3 shrink-0 text-amber-700" />
+                  </span>
+                )}
                 <span className="shrink-0 font-mono text-[10px] text-slate-400">
                   {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
                 </span>

@@ -61,11 +61,16 @@ export function ensureStationSubtasks(station: StationConfig): StationConfig {
         : [st(prefix, fallbackName, fallbackTime, true)];
     }
     return list.map((item) => {
-      if (typeof item.canSwitchSide === 'boolean') return { ...item };
       const match = fallbackList.find((b) => b.id === item.id);
       return {
         ...item,
-        canSwitchSide: match ? match.canSwitchSide : true,
+        canSwitchSide:
+          typeof item.canSwitchSide === 'boolean'
+            ? item.canSwitchSide
+            : match
+              ? match.canSwitchSide
+              : true,
+        lockedToStation: Boolean(item.lockedToStation),
       };
     });
   };

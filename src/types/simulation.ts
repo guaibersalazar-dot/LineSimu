@@ -5,6 +5,7 @@ export interface Subtask {
   name: string;
   timeSec: number;
   canSwitchSide: boolean;
+  lockedToStation?: boolean;
 }
 
 export interface StationConfig {
