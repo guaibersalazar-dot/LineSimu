@@ -48,6 +48,11 @@ interface StationsTableProps {
   ) => void;
   onAddStation: (name: string, zone: string) => void;
   onDeleteStation: (id: number) => void;
+  sectionMode?: 'all' | 'table-only' | 'subtasks-only';
+  zoneFilter?: string;
+  onZoneFilterChange?: (zone: string) => void;
+  search?: string;
+  onSearchChange?: (query: string) => void;
 }
 
 export const StationsTable: React.FC<StationsTableProps> = ({
@@ -63,11 +68,20 @@ export const StationsTable: React.FC<StationsTableProps> = ({
   onMoveSubtaskStation,
   onAddStation,
   onDeleteStation,
+  sectionMode = 'all',
+  zoneFilter: controlledZoneFilter,
+  onZoneFilterChange,
+  search: controlledSearch,
+  onSearchChange,
 }) => {
   const [newStationName, setNewStationName] = useState('');
   const [newStationZone, setNewStationZone] = useState(DEFAULT_ZONES[0]);
-  const [zoneFilter, setZoneFilter] = useState<string>('Todas');
-  const [search, setSearch] = useState('');
+  const [localZoneFilter, setLocalZoneFilter] = useState<string>('Todas');
+  const [localSearch, setLocalSearch] = useState('');
+  const zoneFilter = controlledZoneFilter ?? localZoneFilter;
+  const setZoneFilter = onZoneFilterChange ?? setLocalZoneFilter;
+  const search = controlledSearch ?? localSearch;
+  const setSearch = onSearchChange ?? setLocalSearch;
   const [subtaskViewMode, setSubtaskViewMode] = useState<'station' | 'all'>(
     'station'
   );
@@ -490,23 +504,28 @@ export const StationsTable: React.FC<StationsTableProps> = ({
     );
   };
 
+  const showTable = sectionMode !== 'subtasks-only';
+  const showSubtasks = sectionMode !== 'table-only';
+
   return (
     <div className="space-y-4">
-      {/* Editable Zone Datalist shared across rows */}
-      <datalist id="station-zones-list">
-        {uniqueZones.map((z) => (
-          <option key={z} value={z} />
-        ))}
-      </datalist>
+      {showTable && (
+        <>
+          {/* Editable Zone Datalist shared across rows */}
+          <datalist id="station-zones-list">
+            {uniqueZones.map((z) => (
+              <option key={z} value={z} />
+            ))}
+          </datalist>
 
-      {/* Main Station Editable Table */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Tabla de Estaciones
-            </h2>
-          </div>
+          {/* Main Station Editable Table */}
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Tabla de Estaciones
+                </h2>
+              </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
@@ -741,9 +760,12 @@ export const StationsTable: React.FC<StationsTableProps> = ({
             </table>
           </div>
         )}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* Subtasks Breakdown Section (Per Side & Per Station) */}
+      {showSubtasks && (
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-3">
           <div>
@@ -1056,6 +1078,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

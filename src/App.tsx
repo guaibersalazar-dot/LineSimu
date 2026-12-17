@@ -149,6 +149,8 @@ export default function App() {
   const [settings, setSettings] = useState<SimulationSettings>(loadInitialSettings);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('floor');
   const [selectedStationId, setSelectedStationId] = useState<number>(5);
+  const [tableZoneFilter, setTableZoneFilter] = useState<string>('Todas');
+  const [tableSearch, setTableSearch] = useState<string>('');
   const [previousConfigsSnapshot, setPreviousConfigsSnapshot] = useState<StationConfig[] | null>(
     null
   );
@@ -990,6 +992,7 @@ export default function App() {
             beforeOptimizerAnalytics={beforeOptimizerAnalytics}
             optimizerPlan={optimizerPlan}
             appliedOptimizerPlan={appliedOptimizerPlan}
+            beforeStations={previousConfigsSnapshot ?? configs}
             settings={settings}
             liveThroughputPerHour={liveThroughputPerHour}
             totalProduced={simState.totalProduced}
@@ -1250,7 +1253,7 @@ export default function App() {
         </section>
 
         {/* Main Workspace Split: Stage (Left) + Dual Station Inspector (Right) */}
-        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[1fr_360px]">
+        <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-[1fr_360px]">
           <div className="min-w-0 space-y-4">
             {activeTab === 'floor' && (
               <>
@@ -1444,6 +1447,11 @@ export default function App() {
             {activeTab === 'table' && (
               <StationsTable
                 key={`table-${configImportVersion}`}
+                sectionMode="table-only"
+                zoneFilter={tableZoneFilter}
+                onZoneFilterChange={setTableZoneFilter}
+                search={tableSearch}
+                onSearchChange={setTableSearch}
                 configs={configs}
                 analytics={analytics}
                 selectedStationId={selectedStationId}
@@ -1487,6 +1495,30 @@ export default function App() {
             onOpenSubtasksTab={() => setActiveTab('table')}
           />
         </div>
+
+        {/* Full-width Subtasks Breakdown spanning across the entire workspace width under Vista Detallada */}
+        {activeTab === 'table' && (
+          <StationsTable
+            key={`subtasks-${configImportVersion}`}
+            sectionMode="subtasks-only"
+            zoneFilter={tableZoneFilter}
+            onZoneFilterChange={setTableZoneFilter}
+            search={tableSearch}
+            onSearchChange={setTableSearch}
+            configs={configs}
+            analytics={analytics}
+            selectedStationId={selectedStationId}
+            onSelectStation={setSelectedStationId}
+            onUpdateStation={handleUpdateStation}
+            onAddSubtask={handleAddSubtask}
+            onUpdateSubtask={handleUpdateSubtask}
+            onDeleteSubtask={handleDeleteSubtask}
+            onMoveSubtaskSide={handleMoveSubtaskSide}
+            onMoveSubtaskStation={handleMoveSubtaskStation}
+            onAddStation={handleAddStation}
+            onDeleteStation={handleDeleteStation}
+          />
+        )}
           </>
         )}
       </main>

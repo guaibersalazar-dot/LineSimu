@@ -3,16 +3,18 @@ import {
   ArrowLeftRight,
   ArrowRight,
   CheckCircle2,
-  MoveRight,
-  Sparkles,
+  Lock,
 } from 'lucide-react';
 import {
   OptimizationPlan,
   StationAnalytics,
+  StationConfig,
+  Subtask,
 } from '../types/simulation';
 
 interface ReportOptimizerCardsPageProps {
   plan: OptimizationPlan;
+  beforeStations?: StationConfig[];
   isApplied: boolean;
   taktTimeSec: number;
 }
@@ -37,6 +39,8 @@ interface AffectedStationCardData {
   name: string;
   before: StationAnalytics;
   after: StationAnalytics;
+  beforeConfig?: StationConfig;
+  afterConfig?: StationConfig;
   entries: CardMoveEntry[];
 }
 
@@ -84,15 +88,15 @@ const OperatorMiniBar: React.FC<OperatorMiniBarProps> = ({
       <span className="w-5 shrink-0 font-mono font-semibold text-slate-500">
         {sideLabel}
       </span>
-      <div className="relative h-3.5 flex-1 overflow-hidden rounded-[3px] bg-slate-200/75">
+      <div className="relative h-3 flex-1 overflow-hidden rounded-[3px] bg-slate-200/75">
         <div
           className="pointer-events-none absolute top-0 bottom-0 z-10 w-[1.5px] bg-emerald-700/75"
           style={{ left: `${taktPct}%` }}
           title={`Takt ${taktTimeSec}s`}
         />
         {!hasOperator ? (
-          <div className="flex h-full w-full items-center justify-center rounded-[3px] border border-dashed border-amber-500 bg-amber-50 font-mono text-[8.5px] font-semibold text-amber-800">
-            Sin op. (Vacío)
+          <div className="flex h-full w-full items-center justify-center rounded-[3px] border border-dashed border-amber-500 bg-amber-50 font-mono text-[8px] font-semibold text-amber-800">
+            Sin op.
           </div>
         ) : (
           <div
@@ -102,7 +106,7 @@ const OperatorMiniBar: React.FC<OperatorMiniBarProps> = ({
         )}
       </div>
       <span
-        className={`w-8 shrink-0 text-right font-mono tabular-nums ${
+        className={`w-7 shrink-0 text-right font-mono tabular-nums ${
           !hasOperator
             ? 'font-semibold text-amber-700'
             : overTakt
@@ -118,10 +122,188 @@ const OperatorMiniBar: React.FC<OperatorMiniBarProps> = ({
   );
 };
 
+interface ResultingSideColumnProps {
+  side: 'left' | 'right';
+  title: string;
+  subtasks: Subtask[];
+  totalEffectiveSec: number;
+  hasOperator: boolean;
+  taktTimeSec: number;
+  wasEmptyBefore: boolean;
+  sameSideBeforeIds: Set<string>;
+  oppositeSideBeforeIds: Set<string>;
+  incomingEntries: CardMoveEntry[];
+  internalEntries: CardMoveEntry[];
+}
+
+const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
+  side,
+  title,
+  subtasks,
+  totalEffectiveSec,
+  hasOperator,
+  taktTimeSec,
+  wasEmptyBefore,
+  sameSideBeforeIds,
+  oppositeSideBeforeIds,
+  incomingEntries,
+  internalEntries,
+}) => {
+  const overTakt = totalEffectiveSec > taktTimeSec + 0.05;
+
+  const findIncomingMeta = (subName: string) =>
+    incomingEntries.find(
+      (e) =>
+        e.toSide === side &&
+        e.subtaskName.trim().toLowerCase() === subName.trim().toLowerCase()
+    ) ??
+    incomingEntries.find(
+      (e) =>
+        e.subtaskName.trim().toLowerCase() === subName.trim().toLowerCase()
+    );
+
+  const findInternalMeta = (subName: string) =>
+    internalEntries.find(
+      (e) =>
+        e.toSide === side &&
+        e.subtaskName.trim().toLowerCase() === subName.trim().toLowerCase()
+    );
+
+  return (
+    <div
+      className={`flex flex-col rounded-md border p-2 ${
+        !hasOperator
+          ? 'border-dashed border-amber-300 bg-amber-50/35'
+          : wasEmptyBefore
+            ? 'border-emerald-200 bg-emerald-50/25'
+            : 'border-slate-200 bg-slate-50/50'
+      }`}
+    >
+      {/* Side Header */}
+      <div className="mb-1.5 flex items-center justify-between gap-1 border-b border-slate-200/80 pb-1">
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`inline-block h-2 w-2 rounded-full ${
+              !hasOperator
+                ? 'bg-amber-500'
+                : side === 'left'
+                  ? 'bg-sky-600'
+                  : 'bg-indigo-600'
+            }`}
+          />
+          <span className="text-[10.5px] font-bold tracking-wide text-slate-800 uppercase print:text-[9.5px]">
+            {title}
+          </span>
+          <span className="font-mono text-[9.5px] text-slate-400">
+            ({subtasks.length})
+          </span>
+        </div>
+
+        <span
+          className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums print:text-[9px] ${
+            !hasOperator
+              ? 'bg-amber-100 text-amber-800'
+              : overTakt
+                ? 'bg-rose-100 text-rose-800'
+                : 'bg-slate-200/80 text-slate-800'
+          }`}
+        >
+          {hasOperator ? `${totalEffectiveSec.toFixed(0)}s` : '0s'}
+        </span>
+      </div>
+
+      {/* Resulting Subtasks List for This Side */}
+      {subtasks.length === 0 ? (
+        <div className="flex flex-1 items-center justify-center rounded border border-dashed border-amber-300 bg-amber-50/70 px-2 py-3 text-center font-mono text-[10px] font-medium text-amber-800 print:py-2 print:text-[9px]">
+          Sin operador asignado (0 s)
+        </div>
+      ) : (
+        <ul className="space-y-1">
+          {subtasks.map((sub) => {
+            const hadOriginInfo =
+              sameSideBeforeIds.size > 0 || oppositeSideBeforeIds.size > 0;
+            const stayedSameSide = sameSideBeforeIds.has(sub.id);
+            const switchedSide = oppositeSideBeforeIds.has(sub.id);
+            const incomingMeta =
+              !stayedSameSide && !switchedSide
+                ? findIncomingMeta(sub.name)
+                : undefined;
+            const internalMeta = switchedSide
+              ? findInternalMeta(sub.name)
+              : undefined;
+
+            const isArrivedFromNeighbor =
+              Boolean(incomingMeta) ||
+              (hadOriginInfo && !stayedSameSide && !switchedSide);
+            const isMovedInsideStation =
+              switchedSide || Boolean(internalMeta);
+
+            return (
+              <li
+                key={sub.id}
+                className={`rounded border px-1.5 py-1 text-[10px] leading-snug print:text-[9px] ${
+                  isArrivedFromNeighbor
+                    ? 'border-emerald-300 bg-emerald-50/85 text-emerald-950'
+                    : isMovedInsideStation
+                      ? 'border-indigo-300 bg-indigo-50/80 text-indigo-950'
+                      : 'border-slate-200/85 bg-white text-slate-800'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="min-w-0 flex-1 break-words font-medium">
+                    {sub.lockedToStation && (
+                      <Lock
+                        className="mr-1 -mt-0.5 inline-block h-2.5 w-2.5 text-amber-700"
+                        aria-label="Bloqueada en estación"
+                      />
+                    )}
+                    {sub.name}
+                  </span>
+                  <span className="shrink-0 font-mono text-[9.5px] font-semibold text-slate-700 tabular-nums print:text-[8.5px]">
+                    {sub.timeSec}s
+                  </span>
+                </div>
+
+                {(isArrivedFromNeighbor || isMovedInsideStation) && (
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[8.5px] font-semibold">
+                    {isArrivedFromNeighbor && (
+                      <span className="rounded bg-emerald-700 px-1 py-[1px] text-white">
+                        + Recibida
+                        {incomingMeta?.peerCode
+                          ? ` de ${incomingMeta.peerCode}`
+                          : ''}
+                        {incomingMeta ? ` (#${String(incomingMeta.stepNum).padStart(2, '0')})` : ''}
+                      </span>
+                    )}
+                    {incomingMeta?.fillsEmpty && (
+                      <span className="rounded bg-emerald-100 px-1 py-[1px] text-emerald-900">
+                        Rellena vacío
+                      </span>
+                    )}
+                    {isMovedInsideStation && (
+                      <span className="inline-flex items-center gap-0.5 rounded bg-indigo-700 px-1 py-[1px] text-white">
+                        <ArrowLeftRight className="h-2.5 w-2.5" />
+                        De {side === 'left' ? 'Der' : 'Izq'}
+                        {internalMeta
+                          ? ` (#${String(internalMeta.stepNum).padStart(2, '0')})`
+                          : ''}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 export const ReportOptimizerCardsPage: React.FC<
   ReportOptimizerCardsPageProps
-> = ({ plan, isApplied, taktTimeSec }) => {
-  const { beforeAnalytics, afterAnalytics, moves } = plan;
+> = ({ plan, beforeStations, isApplied, taktTimeSec }) => {
+  const { beforeAnalytics, afterAnalytics, moves, proposedStations } = plan;
 
   const optCycleDelta =
     beforeAnalytics.effectiveSystemCycleSec -
@@ -154,6 +336,12 @@ export const ReportOptimizerCardsPage: React.FC<
     const afterMap = new Map<number, StationAnalytics>();
     beforeAnalytics.stations.forEach((st) => beforeMap.set(st.id, st));
     afterAnalytics.stations.forEach((st) => afterMap.set(st.id, st));
+
+    const beforeCfgMap = new Map<number, StationConfig>();
+    beforeStations?.forEach((st) => beforeCfgMap.set(st.id, st));
+
+    const afterCfgMap = new Map<number, StationConfig>();
+    proposedStations.forEach((st) => afterCfgMap.set(st.id, st));
 
     const entriesByStation = new Map<number, CardMoveEntry[]>();
     const pushEntry = (stationId: number, entry: CardMoveEntry) => {
@@ -229,6 +417,7 @@ export const ReportOptimizerCardsPage: React.FC<
       });
     });
 
+    // Only stations that actually had changes
     const affectedIds = Array.from(entriesByStation.keys()).sort(
       (a, b) => a - b
     );
@@ -255,6 +444,8 @@ export const ReportOptimizerCardsPage: React.FC<
         name: after.name,
         before,
         after,
+        beforeConfig: beforeCfgMap.get(stationId),
+        afterConfig: afterCfgMap.get(stationId),
         entries: entriesByStation.get(stationId) ?? [],
       });
     }
@@ -263,14 +454,19 @@ export const ReportOptimizerCardsPage: React.FC<
       cards: builtCards,
       maxBarSec: Math.max(10, peakSideSec),
     };
-  }, [beforeAnalytics.stations, afterAnalytics.stations, moves, taktTimeSec]);
+  }, [
+    beforeAnalytics.stations,
+    afterAnalytics.stations,
+    beforeStations,
+    proposedStations,
+    moves,
+    taktTimeSec,
+  ]);
 
   const gridColsClass =
-    cards.length > 8
-      ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 print:grid-cols-4'
-      : cards.length > 4
-        ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3'
-        : 'grid-cols-1 sm:grid-cols-2 print:grid-cols-2';
+    cards.length > 6
+      ? 'grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 print:grid-cols-3'
+      : 'grid-cols-1 md:grid-cols-2 print:grid-cols-2';
 
   return (
     <section
@@ -280,7 +476,7 @@ export const ReportOptimizerCardsPage: React.FC<
       {/* Top Visual Summary & Strategy Breakdown */}
       <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 print:px-2.5 print:py-1.5">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold text-slate-900 print:text-xs">
               Resultados y Cambios del Optimizador — Explicación Visual (
               {moves.length})
@@ -300,6 +496,11 @@ export const ReportOptimizerCardsPage: React.FC<
                   ? 'Propuesta pendiente'
                   : 'Línea equilibrada'}
             </span>
+            {cards.length > 0 && (
+              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 print:text-[9px]">
+                Solo estaciones modificadas: {cards.length}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-700 tabular-nums print:text-[10px]">
@@ -340,13 +541,13 @@ export const ReportOptimizerCardsPage: React.FC<
           </div>
         </div>
 
-        {/* 3 Strategy Pillars + Color Legend */}
+        {/* Strategy Counts + Subtask Color Legend */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-1.5 text-[10.5px] text-slate-600 print:mt-1 print:pt-1 print:text-[9.5px]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {moveCategoryCounts.fillEmptyCount > 0 && (
               <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
                 <span className="inline-block h-2 w-2 rounded-full bg-emerald-600" />
-                {moveCategoryCounts.fillEmptyCount} para rellenar espacio vacío
+                {moveCategoryCounts.fillEmptyCount} para rellenar vacío
               </span>
             )}
             {moveCategoryCounts.internalCount > 0 && (
@@ -358,24 +559,24 @@ export const ReportOptimizerCardsPage: React.FC<
             {moveCategoryCounts.balanceTransferCount > 0 && (
               <span className="inline-flex items-center gap-1 font-medium text-sky-800">
                 <span className="inline-block h-2 w-2 rounded-full bg-sky-600" />
-                {moveCategoryCounts.balanceTransferCount} transferencias de
-                balanceo entre estaciones
+                {moveCategoryCounts.balanceTransferCount} transferencias entre
+                estaciones
               </span>
             )}
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-slate-400" />
-              Antes
+              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-emerald-400 bg-emerald-100" />
+              Recibida de otra estación
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-sky-600" />
-              Después (≤ Takt {taktTimeSec}s)
+              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-indigo-400 bg-indigo-100" />
+              Movida Izq ↔ Der
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-rose-500" />
-              Sobre Takt
+              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-slate-300 bg-white" />
+              Permanece igual
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="inline-block h-2.5 w-3 rounded-[2px] border border-dashed border-amber-500 bg-amber-50" />
@@ -385,7 +586,7 @@ export const ReportOptimizerCardsPage: React.FC<
         </div>
       </div>
 
-      {/* Station Cards Grid */}
+      {/* Modified Stations Cards Grid */}
       {cards.length === 0 ? (
         <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-900">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
@@ -394,13 +595,12 @@ export const ReportOptimizerCardsPage: React.FC<
               Línea equilibrada dentro del Takt objetivo ({taktTimeSec} s)
             </p>
             <p className="mt-0.5 text-emerald-800/80">
-              No hay espacios vacíos ni movimientos pendientes para mostrar en
-              tarjetas.
+              No hay estaciones con cambios para mostrar en tarjetas.
             </p>
           </div>
         </div>
       ) : (
-        <div className={`grid gap-2.5 print:gap-2 ${gridColsClass}`}>
+        <div className={`grid gap-3 print:gap-2 ${gridColsClass}`}>
           {cards.map((card) => {
             const cycleDelta =
               card.before.totalStationCycle - card.after.totalStationCycle;
@@ -411,10 +611,30 @@ export const ReportOptimizerCardsPage: React.FC<
               card.before.exceedsTakt && !card.after.exceedsTakt;
             const stillOverTakt = card.after.exceedsTakt;
 
+            const leftBeforeIds = new Set(
+              (card.beforeConfig?.leftSubtasks ?? []).map((s) => s.id)
+            );
+            const rightBeforeIds = new Set(
+              (card.beforeConfig?.rightSubtasks ?? []).map((s) => s.id)
+            );
+
+            const incomingEntries = card.entries.filter(
+              (e) => e.kind === 'incoming'
+            );
+            const internalEntries = card.entries.filter(
+              (e) => e.kind === 'internal'
+            );
+            const outgoingEntries = card.entries.filter(
+              (e) => e.kind === 'outgoing'
+            );
+
+            const leftSubtasks = card.afterConfig?.leftSubtasks ?? [];
+            const rightSubtasks = card.afterConfig?.rightSubtasks ?? [];
+
             return (
               <article
                 key={card.stationId}
-                className={`flex flex-col justify-between rounded-lg border bg-white p-2.5 print:break-inside-avoid print:p-2 ${
+                className={`flex flex-col justify-between rounded-lg border bg-white p-2.5 shadow-2xs print:break-inside-avoid print:p-2 ${
                   stillOverTakt
                     ? 'border-rose-200'
                     : filledEmpty || resolvedOverTakt
@@ -424,39 +644,36 @@ export const ReportOptimizerCardsPage: React.FC<
               >
                 <div>
                   {/* Card Header */}
-                  <div className="flex items-start justify-between gap-1.5 border-b border-slate-100 pb-1.5">
+                  <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-1.5">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="font-mono text-[11px] font-bold text-slate-900 print:text-[10px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-slate-900 print:text-[10.5px]">
                           {card.code}
                         </span>
+                        <h3 className="truncate text-xs font-semibold text-slate-800 print:text-[10.5px]">
+                          {card.name}
+                        </h3>
                         {filledEmpty && (
-                          <span className="rounded bg-emerald-100 px-1 font-mono text-[9px] font-semibold text-emerald-800">
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-800">
                             Vacío cubierto
                           </span>
                         )}
                         {!filledEmpty && resolvedOverTakt && (
-                          <span className="rounded bg-sky-100 px-1 font-mono text-[9px] font-semibold text-sky-800">
+                          <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-sky-800">
                             Cumple Takt
                           </span>
                         )}
                         {stillOverTakt && (
-                          <span className="rounded bg-rose-100 px-1 font-mono text-[9px] font-semibold text-rose-800">
+                          <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-rose-800">
                             &gt; Takt
                           </span>
                         )}
                       </div>
-                      <h3
-                        className="truncate text-[11px] font-semibold text-slate-700 print:text-[10px]"
-                        title={card.name}
-                      >
-                        {card.name}
-                      </h3>
                     </div>
 
                     <div className="shrink-0 text-right font-mono leading-tight tabular-nums">
-                      <div className="text-[10.5px] font-semibold text-slate-900 print:text-[9.5px]">
-                        <span className="text-slate-500">
+                      <div className="text-[11px] font-semibold text-slate-900 print:text-[9.5px]">
+                        <span className="text-slate-400">
                           {card.before.totalStationCycle.toFixed(0)}s
                         </span>{' '}
                         →{' '}
@@ -490,10 +707,10 @@ export const ReportOptimizerCardsPage: React.FC<
                     </div>
                   </div>
 
-                  {/* Before -> After Dual Operator Visual Diagram */}
-                  <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded border border-slate-100 bg-slate-50/80 p-1.5">
-                    <div className="space-y-1">
-                      <div className="font-mono text-[8.5px] font-semibold tracking-wide text-slate-500 uppercase">
+                  {/* Compact Before -> After Balance Bars */}
+                  <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded border border-slate-100 bg-slate-50/75 px-2 py-1">
+                    <div className="space-y-0.5">
+                      <div className="font-mono text-[8px] font-semibold tracking-wide text-slate-500 uppercase">
                         Antes
                       </div>
                       <OperatorMiniBar
@@ -516,8 +733,8 @@ export const ReportOptimizerCardsPage: React.FC<
 
                     <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
 
-                    <div className="space-y-1">
-                      <div className="font-mono text-[8.5px] font-semibold tracking-wide text-sky-800 uppercase">
+                    <div className="space-y-0.5">
+                      <div className="font-mono text-[8px] font-semibold tracking-wide text-sky-800 uppercase">
                         Después
                       </div>
                       <OperatorMiniBar
@@ -546,95 +763,83 @@ export const ReportOptimizerCardsPage: React.FC<
                       />
                     </div>
                   </div>
+
+                  {/* Final State After Optimization: Two Side-by-Side Sections (Izquierda & Derecha) */}
+                  <div className="mt-2">
+                    <div className="mb-1 flex items-center justify-between text-[9.5px] font-semibold tracking-wide text-slate-500 uppercase print:text-[8.5px]">
+                      <span>Estado final implementado</span>
+                      <span className="font-mono text-slate-600">
+                        Izq {card.after.effLeft.toFixed(0)}s | Der{' '}
+                        {card.after.effRight.toFixed(0)}s
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 print:grid-cols-2">
+                      <ResultingSideColumn
+                        side="left"
+                        title="Izquierda"
+                        subtasks={leftSubtasks}
+                        totalEffectiveSec={card.after.effLeft}
+                        hasOperator={card.after.hasLeftOperator}
+                        taktTimeSec={taktTimeSec}
+                        wasEmptyBefore={
+                          !card.before.hasLeftOperator &&
+                          card.after.hasLeftOperator
+                        }
+                        sameSideBeforeIds={leftBeforeIds}
+                        oppositeSideBeforeIds={rightBeforeIds}
+                        incomingEntries={incomingEntries}
+                        internalEntries={internalEntries}
+                      />
+
+                      <ResultingSideColumn
+                        side="right"
+                        title="Derecha"
+                        subtasks={rightSubtasks}
+                        totalEffectiveSec={card.after.effRight}
+                        hasOperator={card.after.hasRightOperator}
+                        taktTimeSec={taktTimeSec}
+                        wasEmptyBefore={
+                          !card.before.hasRightOperator &&
+                          card.after.hasRightOperator
+                        }
+                        sameSideBeforeIds={rightBeforeIds}
+                        oppositeSideBeforeIds={leftBeforeIds}
+                        incomingEntries={incomingEntries}
+                        internalEntries={internalEntries}
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                {/* Clear Visual Movement Flow List */}
-                <ul className="mt-1.5 space-y-1">
-                  {card.entries.map((entry) => {
-                    const isIncoming = entry.kind === 'incoming';
-                    const isOutgoing = entry.kind === 'outgoing';
-                    const isInternal = entry.kind === 'internal';
-
-                    return (
-                      <li
-                        key={entry.id}
-                        className={`rounded border px-1.5 py-1 text-[10px] leading-snug print:text-[9px] ${
-                          isIncoming
-                            ? 'border-emerald-200/80 bg-emerald-50/60 text-emerald-950'
-                            : isOutgoing
-                              ? 'border-amber-200/80 bg-amber-50/55 text-amber-950'
-                              : isInternal
-                                ? 'border-indigo-200/80 bg-indigo-50/55 text-indigo-950'
-                                : 'border-sky-200/80 bg-sky-50/55 text-sky-950'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1 font-mono text-[9.5px] font-semibold">
-                          <span className="inline-flex flex-wrap items-center gap-1">
-                            <span className="text-slate-500">
-                              #{String(entry.stepNum).padStart(2, '0')}
-                            </span>
-                            {isIncoming && (
-                              <span className="inline-flex items-center gap-0.5 text-emerald-800">
-                                <MoveRight className="h-3 w-3 rotate-180 text-emerald-700" />
-                                Recibe de {entry.peerCode} (
-                                {sideShort(entry.fromSide)}) →{' '}
-                                {sideShort(entry.toSide)}
-                              </span>
-                            )}
-                            {isOutgoing && (
-                              <span className="inline-flex items-center gap-0.5 text-amber-900">
-                                <ArrowRight className="h-3 w-3 text-amber-700" />
-                                Envía de {sideShort(entry.fromSide)} →{' '}
-                                {entry.peerCode} ({sideShort(entry.toSide)})
-                              </span>
-                            )}
-                            {isInternal && (
-                              <span className="inline-flex items-center gap-0.5 text-indigo-800">
-                                <ArrowLeftRight className="h-3 w-3 text-indigo-700" />
-                                Pasa de {sideShort(entry.fromSide)} a{' '}
-                                {sideShort(entry.toSide)}
-                              </span>
-                            )}
-                            {entry.kind === 'kaizen' && (
-                              <span className="inline-flex items-center gap-0.5 text-sky-800">
-                                <Sparkles className="h-3 w-3 text-sky-700" />
-                                Kaizen
-                              </span>
-                            )}
-                            {entry.fillsEmpty && isIncoming && (
-                              <span className="rounded bg-emerald-700 px-1 text-[8px] font-bold text-white">
-                                Rellena vacío
-                              </span>
-                            )}
-                          </span>
-                          <span
-                            className={`shrink-0 tabular-nums ${
-                              isIncoming
-                                ? 'text-emerald-700'
-                                : isOutgoing
-                                  ? 'text-amber-800'
-                                  : isInternal
-                                    ? 'text-indigo-700'
-                                    : 'text-sky-700'
-                            }`}
-                          >
-                            {isIncoming
-                              ? `+${entry.secondsMoved}s`
-                              : isOutgoing
-                                ? `-${entry.secondsMoved}s`
-                                : `${entry.secondsMoved}s`}
-                          </span>
-                        </div>
-                        <p
-                          className="mt-0.5 line-clamp-2 text-[10px] text-slate-700 print:text-[9px]"
-                          title={entry.subtaskName}
+                {/* Compact Outgoing Summary Footer (if subtasks left this station) */}
+                {outgoingEntries.length > 0 && (
+                  <div className="mt-2 rounded border border-amber-200/80 bg-amber-50/55 px-2 py-1 text-[9.5px] text-amber-950 print:text-[8.5px]">
+                    <span className="font-mono font-semibold text-amber-900">
+                      Salieron de esta estación:
+                    </span>
+                    <ul className="mt-0.5 space-y-0.5">
+                      {outgoingEntries.map((out) => (
+                        <li
+                          key={out.id}
+                          className="flex items-start justify-between gap-1.5"
                         >
-                          {entry.subtaskName}
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ul>
+                          <span className="min-w-0 flex-1 break-words">
+                            <span className="font-mono font-semibold text-amber-800">
+                              #{String(out.stepNum).padStart(2, '0')} (
+                              {sideShort(out.fromSide)} → {out.peerCode}{' '}
+                              {sideShort(out.toSide)}):
+                            </span>{' '}
+                            {out.subtaskName}
+                          </span>
+                          <span className="shrink-0 font-mono font-semibold text-amber-800 tabular-nums">
+                            -{out.secondsMoved}s
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </article>
             );
           })}

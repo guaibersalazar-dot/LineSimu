@@ -87,7 +87,7 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
   const liveUtilRight = (runtime.busyTimeRight / totalSimElapsed) * 100;
 
   return (
-    <aside className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
+    <aside className="flex h-full flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4">
       {/* Station Header & Editable Name/Zone */}
       <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
         <div className="min-w-0 flex-1 space-y-1">
@@ -329,19 +329,19 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
             Sin subtareas (lado sin operador)
           </div>
         ) : (
-          <ul className="space-y-1 text-[11px] text-slate-600">
+          <ul className="space-y-1.5 text-[11px] leading-snug text-slate-600">
             {station.leftSubtasks.map((sub) => (
               <li
                 key={sub.id}
-                className="flex items-center justify-between gap-2"
+                className="flex items-start justify-between gap-2"
               >
-                <span className="min-w-0 flex-1 truncate">{sub.name}</span>
+                <span className="min-w-0 flex-1 break-words">{sub.name}</span>
                 {sub.lockedToStation && (
-                  <span title="Bloqueo de estación activo">
-                    <Lock className="h-3 w-3 shrink-0 text-amber-700" />
+                  <span title="Bloqueo de estación activo" className="mt-0.5 shrink-0">
+                    <Lock className="h-3 w-3 text-amber-700" />
                   </span>
                 )}
-                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                <span className="shrink-0 pt-0.5 font-mono text-[10px] text-slate-400">
                   {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
                 </span>
                 <span className="shrink-0 font-mono text-slate-700 tabular-nums">
@@ -354,43 +354,45 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
       </div>
 
       {/* Right Operator Subtasks Summary */}
-      <div className="space-y-2 border-t border-slate-100 pt-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-slate-900">
-            Lado Derecho ({station.rightSubtasks.length} subtareas)
-          </span>
-          <span className="font-mono text-xs text-slate-600 tabular-nums">
-            {station.rightTimeSec} s · Uso {liveUtilRight.toFixed(0)}%
-          </span>
-        </div>
-        {station.rightSubtasks.length === 0 ? (
-          <div className="text-[11px] font-medium text-amber-700">
-            Sin subtareas (lado sin operador)
+      <div className="flex flex-1 flex-col justify-between space-y-2 border-t border-slate-100 pt-3">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-900">
+              Lado Derecho ({station.rightSubtasks.length} subtareas)
+            </span>
+            <span className="font-mono text-xs text-slate-600 tabular-nums">
+              {station.rightTimeSec} s · Uso {liveUtilRight.toFixed(0)}%
+            </span>
           </div>
-        ) : (
-          <ul className="space-y-1 text-[11px] text-slate-600">
-            {station.rightSubtasks.map((sub) => (
-              <li
-                key={sub.id}
-                className="flex items-center justify-between gap-2"
-              >
-                <span className="min-w-0 flex-1 truncate">{sub.name}</span>
-                {sub.lockedToStation && (
-                  <span title="Bloqueo de estación activo">
-                    <Lock className="h-3 w-3 shrink-0 text-amber-700" />
+          {station.rightSubtasks.length === 0 ? (
+            <div className="text-[11px] font-medium text-amber-700">
+              Sin subtareas (lado sin operador)
+            </div>
+          ) : (
+            <ul className="space-y-1.5 text-[11px] leading-snug text-slate-600">
+              {station.rightSubtasks.map((sub) => (
+                <li
+                  key={sub.id}
+                  className="flex items-start justify-between gap-2"
+                >
+                  <span className="min-w-0 flex-1 break-words">{sub.name}</span>
+                  {sub.lockedToStation && (
+                    <span title="Bloqueo de estación activo" className="mt-0.5 shrink-0">
+                      <Lock className="h-3 w-3 text-amber-700" />
+                    </span>
+                  )}
+                  <span className="shrink-0 pt-0.5 font-mono text-[10px] text-slate-400">
+                    {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
                   </span>
-                )}
-                <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                  {sub.canSwitchSide ? 'L↔R' : 'Fijo'}
-                </span>
-                <span className="shrink-0 font-mono text-slate-700 tabular-nums">
-                  {sub.timeSec} s
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex items-center justify-end pt-2 text-[11px] text-slate-500">
+                  <span className="shrink-0 font-mono text-slate-700 tabular-nums">
+                    {sub.timeSec} s
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="mt-auto flex items-center justify-end border-t border-slate-100 pt-3 text-[11px] text-slate-500">
           <button
             type="button"
             onClick={onOpenSubtasksTab}

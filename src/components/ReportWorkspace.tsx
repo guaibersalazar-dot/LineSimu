@@ -15,6 +15,7 @@ import {
   LineAnalytics,
   OptimizationPlan,
   SimulationSettings,
+  StationConfig,
 } from '../types/simulation';
 import {
   AppliedPreAssemblySummary,
@@ -36,6 +37,7 @@ interface ReportWorkspaceProps {
   beforeOptimizerAnalytics: LineAnalytics | null;
   optimizerPlan: OptimizationPlan;
   appliedOptimizerPlan: OptimizationPlan | null;
+  beforeStations?: StationConfig[];
   settings: SimulationSettings;
   liveThroughputPerHour: number;
   totalProduced: number;
@@ -479,6 +481,7 @@ export const ReportWorkspace = forwardRef<
       beforeOptimizerAnalytics,
       optimizerPlan,
       appliedOptimizerPlan,
+      beforeStations,
       settings,
       liveThroughputPerHour,
       preStations,
@@ -1470,6 +1473,7 @@ export const ReportWorkspace = forwardRef<
           {renderSheetHeader(totalReportPages, totalReportPages)}
           <ReportOptimizerCardsPage
             plan={optimizerComparisonPlan}
+            beforeStations={beforeStations}
             isApplied={Boolean(appliedOptimizerPlan)}
             taktTimeSec={settings.taktTimeSec}
           />
