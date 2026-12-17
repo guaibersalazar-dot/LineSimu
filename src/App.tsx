@@ -1179,7 +1179,7 @@ export default function App() {
               <input
                 type="range"
                 min={28}
-                max={70}
+                max={120}
                 step={1}
                 value={settings.taktTimeSec}
                 onChange={(e) =>
@@ -1188,9 +1188,9 @@ export default function App() {
                     taktTimeSec: Number(e.target.value),
                   }))
                 }
-                className="w-24 accent-sky-600"
+                className="w-28 accent-sky-600"
               />
-              <span className="w-10 font-mono font-semibold text-slate-900 tabular-nums">
+              <span className="w-12 whitespace-nowrap font-mono font-semibold text-slate-900 tabular-nums">
                 {settings.taktTimeSec} s
               </span>
             </label>
