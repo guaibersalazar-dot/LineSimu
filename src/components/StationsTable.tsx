@@ -618,12 +618,17 @@ export const StationsTable: React.FC<StationsTableProps> = ({
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
                   <th className="py-2.5 px-2 text-center font-medium">Cód.</th>
-                  <th className="py-2.5 px-2 text-center font-medium">Estación (Editable)</th>
-                  <th className="py-2.5 px-2 text-center font-medium">Zona (Editable)</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Estación</th>
+                  <th className="py-2.5 px-2 text-center font-medium">Zona</th>
                   <th className="py-2.5 px-2 text-center font-medium">Izq. (s)</th>
                   <th className="py-2.5 px-2 text-center font-medium">Der. (s)</th>
                   <th className="py-2.5 px-2 text-center font-medium">Desbalance</th>
-                  <th className="py-2.5 px-2 text-center font-medium">Ciclo Total</th>
+                  <th
+                    className="py-2.5 px-2 text-center font-medium"
+                    title="Tiempo de ciclo total + 17% estándar"
+                  >
+                    Ciclo Total Estándar
+                  </th>
                   <th className="py-2.5 px-2 text-center font-medium">Utilización</th>
                   <th className="py-2.5 px-2 text-center font-medium">Estado</th>
                   <th className="py-2.5 px-2 text-center font-medium">Eliminar</th>
@@ -713,7 +718,10 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                       <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">
                         {stats.imbalanceSec.toFixed(1)} s
                       </td>
-                      <td className="py-2 px-2 text-center font-mono font-semibold tabular-nums text-slate-900">
+                      <td
+                        className="py-2 px-2 text-center font-mono font-semibold tabular-nums text-slate-900"
+                        title={`Ciclo base + 17% suplemento = ${stats.totalStationCycle.toFixed(1)} s estándar`}
+                      >
                         {stats.totalStationCycle.toFixed(1)} s
                       </td>
                       <td className="py-2 px-2 text-center font-mono tabular-nums text-slate-700">

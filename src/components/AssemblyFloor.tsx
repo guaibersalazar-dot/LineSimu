@@ -108,7 +108,7 @@ const StationBay: React.FC<StationBayProps> = ({
       type="button"
       onClick={onSelect}
       className={`group relative flex flex-col justify-between rounded-lg border p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${borderClasses}`}
-      title={`${cfg.code} · ${cfg.name} (${cfg.zone}) · Ciclo: ${analyticsItem.totalStationCycle.toFixed(1)} s`}
+      title={`${cfg.code} · ${cfg.name} (${cfg.zone}) · Ciclo estándar (+17%): ${analyticsItem.totalStationCycle.toFixed(1)} s`}
     >
       {/* Station Top Metadata */}
       <div className="flex items-center justify-between gap-1 border-b border-slate-100 pb-1">
@@ -121,7 +121,7 @@ const StationBay: React.FC<StationBayProps> = ({
           </span>
         ) : (
           <span className="font-mono text-[9px] text-slate-400 tabular-nums">
-            {analyticsItem.stationCycle.toFixed(0)}s
+            {analyticsItem.totalStationCycle.toFixed(1)}s
           </span>
         )}
       </div>

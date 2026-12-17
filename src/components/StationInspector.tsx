@@ -276,8 +276,8 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
 
       {/* Station Cycle Summary Metrics */}
       <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-lg border border-slate-200 bg-slate-50/70 py-2 text-center">
-        <div className="px-2">
-          <div className="text-[11px] text-slate-500">Ciclo Estación</div>
+        <div className="px-2" title="Ciclo base + 17% estándar">
+          <div className="text-[11px] text-slate-500">Ciclo Estándar</div>
           <div className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
             {analyticsItem.totalStationCycle.toFixed(1)} s
           </div>
@@ -320,8 +320,11 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
           <span className="text-xs font-semibold text-sky-900">
             Lado Izquierdo ({station.leftSubtasks.length} subtareas)
           </span>
-          <span className="font-mono text-xs text-slate-600 tabular-nums">
-            {station.leftTimeSec} s · Uso {liveUtilLeft.toFixed(0)}%
+          <span
+            className="font-mono text-xs text-slate-600 tabular-nums"
+            title={`Base subtareas: ${station.leftTimeSec} s · Estándar (+17%): ${analyticsItem.effLeft.toFixed(1)} s`}
+          >
+            {analyticsItem.effLeft.toFixed(1)} s est. · Uso {liveUtilLeft.toFixed(0)}%
           </span>
         </div>
         {station.leftSubtasks.length === 0 ? (
@@ -360,8 +363,11 @@ export const StationInspector: React.FC<StationInspectorProps> = ({
             <span className="text-xs font-semibold text-slate-900">
               Lado Derecho ({station.rightSubtasks.length} subtareas)
             </span>
-            <span className="font-mono text-xs text-slate-600 tabular-nums">
-              {station.rightTimeSec} s · Uso {liveUtilRight.toFixed(0)}%
+            <span
+              className="font-mono text-xs text-slate-600 tabular-nums"
+              title={`Base subtareas: ${station.rightTimeSec} s · Estándar (+17%): ${analyticsItem.effRight.toFixed(1)} s`}
+            >
+              {analyticsItem.effRight.toFixed(1)} s est. · Uso {liveUtilRight.toFixed(0)}%
             </span>
           </div>
           {station.rightSubtasks.length === 0 ? (

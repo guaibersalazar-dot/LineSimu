@@ -27,6 +27,7 @@ import {
   formatDurationVerbose,
 } from '../data/preAssembly';
 import { ReportOptimizerCardsPage } from './ReportOptimizerCardsPage';
+import { getEffectiveTransferSec } from '../utils/simulationEngine';
 
 export interface ReportWorkspaceHandle {
   openPrintDialog: () => void;
@@ -154,8 +155,11 @@ const ReportYamazumiSvg: React.FC<ReportYamazumiSvgProps> = ({
           const hasLeft = st.hasLeftOperator;
           const hasRight = st.hasRightOperator;
           const isDispareja = !hasLeft || !hasRight;
-          const leftTotal = hasLeft ? st.effLeft + settings.transferTimeSec : 0;
-          const rightTotal = hasRight ? st.effRight + settings.transferTimeSec : 0;
+          const effectiveTransferSec = getEffectiveTransferSec(
+            settings.transferTimeSec
+          );
+          const leftTotal = hasLeft ? st.effLeft + effectiveTransferSec : 0;
+          const rightTotal = hasRight ? st.effRight + effectiveTransferSec : 0;
           const leftTop = yFor(leftTotal);
           const rightTop = yFor(rightTotal);
           const baseY = padTop + plotH;

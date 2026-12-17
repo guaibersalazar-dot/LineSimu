@@ -7,13 +7,19 @@ import {
   StationRuntime,
 } from '../types/simulation';
 
+export const STANDARD_ALLOWANCE_FACTOR = 1.17;
+
+export function getEffectiveTransferSec(transferTimeSec: number): number {
+  return Number((Math.max(0, transferTimeSec) * STANDARD_ALLOWANCE_FACTOR).toFixed(2));
+}
+
 export function getEffectiveTimes(station: StationConfig): {
   effLeft: number;
   effRight: number;
 } {
   return {
-    effLeft: Number(station.leftTimeSec.toFixed(2)),
-    effRight: Number(station.rightTimeSec.toFixed(2)),
+    effLeft: Number((station.leftTimeSec * STANDARD_ALLOWANCE_FACTOR).toFixed(2)),
+    effRight: Number((station.rightTimeSec * STANDARD_ALLOWANCE_FACTOR).toFixed(2)),
   };
 }
 
@@ -273,6 +279,8 @@ export function computeLineAnalytics(
   stations: StationConfig[],
   settings: SimulationSettings
 ): LineAnalytics {
+  const effectiveTransferSec = getEffectiveTransferSec(settings.transferTimeSec);
+
   const raw = stations.map((s) => {
     const { effLeft, effRight } = getEffectiveTimes(s);
     const hasLeftOperator = s.leftSubtasks.length > 0 || effLeft > 0;
@@ -280,7 +288,7 @@ export function computeLineAnalytics(
     const operatorCount = (hasLeftOperator ? 1 : 0) + (hasRightOperator ? 1 : 0);
     const stationCycle = Math.max(effLeft, effRight);
     const totalStationCycle =
-      operatorCount > 0 ? stationCycle + settings.transferTimeSec : 0;
+      operatorCount > 0 ? Number((stationCycle + effectiveTransferSec).toFixed(2)) : 0;
     const imbalanceSec = Math.abs(effLeft - effRight);
     return {
       id: s.id,
@@ -308,7 +316,7 @@ export function computeLineAnalytics(
   const bottleneckCycleSec = bottleneck.stationCycle;
   const effectiveSystemCycleSec =
     bottleneck.operatorCount > 0
-      ? bottleneckCycleSec + settings.transferTimeSec
+      ? Number((bottleneckCycleSec + effectiveTransferSec).toFixed(2))
       : 0;
   const totalWorkContentSec = raw.reduce((acc, s) => acc + s.effLeft + s.effRight, 0);
   const totalStationSum = raw.reduce((acc, s) => acc + s.stationCycle, 0);
@@ -463,7 +471,7 @@ export function stepSimulation(
   let globalTransferring = prev.globalTransferring;
   let globalTransferProgress = prev.globalTransferProgress;
 
-  const transferDur = Math.max(0.4, settings.transferTimeSec);
+  const transferDur = Math.max(0.4, getEffectiveTransferSec(settings.transferTimeSec));
   const lastIdx = stations.length - 1;
   const lastSt = stations[lastIdx];
 

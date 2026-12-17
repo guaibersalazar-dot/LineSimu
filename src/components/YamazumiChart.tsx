@@ -1,5 +1,6 @@
 import React from 'react';
 import { LineAnalytics, SimulationSettings } from '../types/simulation';
+import { getEffectiveTransferSec } from '../utils/simulationEngine';
 
 interface YamazumiChartProps {
   analytics: LineAnalytics;
@@ -20,6 +21,7 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
   subtitle,
   maxYOverride,
 }) => {
+  const effectiveTransferSec = getEffectiveTransferSec(settings.transferTimeSec);
   const maxY =
     maxYOverride ??
     Math.max(
@@ -44,7 +46,7 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
           </h2>
           <p className="text-xs text-slate-500">
             {subtitle ??
-              `Cada estación muestra el tiempo efectivo del operador izquierdo y derecho más el tiempo de transferencia (${settings.transferTimeSec.toFixed(1)} s).`}
+              `Cada estación muestra el tiempo estándar (+17%) del operador izquierdo y derecho más la transferencia estándar (${effectiveTransferSec.toFixed(1)} s).`}
           </p>
         </div>
 
@@ -122,11 +124,11 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
             const hasLeft = st.hasLeftOperator;
             const hasRight = st.hasRightOperator;
             const isDispareja = !hasLeft || !hasRight;
-            const leftTotal = hasLeft ? st.effLeft + settings.transferTimeSec : 0;
-            const rightTotal = hasRight ? st.effRight + settings.transferTimeSec : 0;
+            const leftTotal = hasLeft ? st.effLeft + effectiveTransferSec : 0;
+            const rightTotal = hasRight ? st.effRight + effectiveTransferSec : 0;
             const leftH = Math.min(100, (leftTotal / maxY) * 100);
             const rightH = Math.min(100, (rightTotal / maxY) * 100);
-            const transferH = Math.min(100, (settings.transferTimeSec / maxY) * 100);
+            const transferH = Math.min(100, (effectiveTransferSec / maxY) * 100);
             const isSelected = st.id === selectedStationId;
 
             return (
@@ -134,11 +136,11 @@ export const YamazumiChart: React.FC<YamazumiChartProps> = ({
                 key={st.id}
                 type="button"
                 onClick={() => onSelectStation(st.id)}
-                title={`${st.code} ${st.name} · Izq: ${
+                title={`${st.code} ${st.name} · Estándar (+17%) · Izq: ${
                   hasLeft ? `${st.effLeft.toFixed(1)}s` : 'Sin operador (0s)'
                 } · Der: ${
                   hasRight ? `${st.effRight.toFixed(1)}s` : 'Sin operador (0s)'
-                } · Total: ${st.totalStationCycle.toFixed(1)}s`}
+                } · Total estándar: ${st.totalStationCycle.toFixed(1)}s`}
                 className={`group flex h-full flex-1 flex-col justify-end rounded-t px-0.5 pt-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 ${
                   isSelected
                     ? 'bg-sky-50/80 ring-1 ring-sky-500'

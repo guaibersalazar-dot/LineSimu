@@ -6,7 +6,12 @@ import {
   StationConfig,
   Subtask,
 } from '../types/simulation';
-import { computeLineAnalytics, getEffectiveTimes } from './simulationEngine';
+import {
+  computeLineAnalytics,
+  getEffectiveTimes,
+  getEffectiveTransferSec,
+  STANDARD_ALLOWANCE_FACTOR,
+} from './simulationEngine';
 
 function cloneStation(s: StationConfig): StationConfig {
   return syncStationFromSubtasks({
@@ -31,7 +36,7 @@ function getSubtaskEffectiveSec(
   _side: 'left' | 'right',
   sub: Subtask
 ): number {
-  return sub.timeSec;
+  return sub.timeSec * STANDARD_ALLOWANCE_FACTOR;
 }
 
 /**
@@ -71,7 +76,7 @@ export function buildBottleneckOptimizationPlan(
 
   const targetAssemblyCap = Math.max(
     1,
-    settings.taktTimeSec - settings.transferTimeSec
+    settings.taktTimeSec - getEffectiveTransferSec(settings.transferTimeSec)
   );
 
   // Step 0: Fill empty station sides ("sin 1 operador") by shifting operations
@@ -108,7 +113,10 @@ export function buildBottleneckOptimizationPlan(
           for (let subIdx = 0; subIdx < srcList.length; subIdx++) {
             const sub = srcList[subIdx];
             if (sub.lockedToStation) continue;
-            if (currentEff + sub.timeSec <= targetAssemblyCap + 0.01) {
+            if (
+              currentEff + getSubtaskEffectiveSec(st, side, sub) <=
+              targetAssemblyCap + 0.01
+            ) {
               pickIdx = subIdx;
               break;
             }

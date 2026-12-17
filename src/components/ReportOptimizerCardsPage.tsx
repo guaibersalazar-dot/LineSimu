@@ -207,8 +207,9 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
                 ? 'bg-rose-100 text-rose-800'
                 : 'bg-slate-200/80 text-slate-800'
           }`}
+          title="Incluye +17% de tiempo estándar"
         >
-          {hasOperator ? `${totalEffectiveSec.toFixed(0)}s` : '0s'}
+          {hasOperator ? `${totalEffectiveSec.toFixed(1)}s est.` : '0s'}
         </span>
       </div>
 
@@ -767,10 +768,10 @@ export const ReportOptimizerCardsPage: React.FC<
                   {/* Final State After Optimization: Two Side-by-Side Sections (Izquierda & Derecha) */}
                   <div className="mt-2">
                     <div className="mb-1 flex items-center justify-between text-[9.5px] font-semibold tracking-wide text-slate-500 uppercase print:text-[8.5px]">
-                      <span>Estado final implementado</span>
+                      <span>Estado final implementado (+17% est.)</span>
                       <span className="font-mono text-slate-600">
-                        Izq {card.after.effLeft.toFixed(0)}s | Der{' '}
-                        {card.after.effRight.toFixed(0)}s
+                        Izq {card.after.effLeft.toFixed(1)}s | Der{' '}
+                        {card.after.effRight.toFixed(1)}s
                       </span>
                     </div>
 
