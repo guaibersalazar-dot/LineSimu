@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Download, Play, Pause, Printer, RotateCcw, Upload, X } from 'lucide-react';
 import {
   BASE_STATIONS,
+  consolidateStationsToSingleSubtask,
   DEFAULT_SETTINGS,
   ensureStationSubtasks,
   syncStationFromSubtasks,
@@ -98,13 +99,15 @@ function loadInitialSettings(): SimulationSettings {
       localStorage.getItem(STORAGE_SETTINGS_KEY) ||
       localStorage.getItem('motoline_settings_v1');
     if (raw) {
+      const parsed = JSON.parse(raw);
       return {
         ...DEFAULT_SETTINGS,
-        ...JSON.parse(raw),
+        ...parsed,
         flowMode: 'synchronous',
         bufferCapacity: 0,
         stochasticVariability: false,
         preloadedLine: false,
+        peakBalancingMode: Boolean(parsed?.peakBalancingMode),
       };
     }
   } catch {
@@ -464,6 +467,10 @@ export default function App() {
       setConfigs((prev) =>
         prev.map((st) => {
           if (st.id !== stationId) return st;
+          const targetList = side === 'left' ? st.leftSubtasks : st.rightSubtasks;
+          if (settingsRef.current.peakBalancingMode && targetList.length >= 1) {
+            return st;
+          }
           const updated =
             side === 'left'
               ? { ...st, leftSubtasks: [...st.leftSubtasks, newSub] }
@@ -525,6 +532,9 @@ export default function App() {
           if (st.id !== stationId) return st;
           const src = [...(fromSide === 'left' ? st.leftSubtasks : st.rightSubtasks)];
           const dst = [...(fromSide === 'left' ? st.rightSubtasks : st.leftSubtasks)];
+          if (settingsRef.current.peakBalancingMode && dst.length >= 1) {
+            return st;
+          }
           const idx = src.findIndex((s) => s.id === subtaskId);
           if (idx < 0 || !src[idx].canSwitchSide) return st;
           const [moved] = src.splice(idx, 1);
@@ -556,7 +566,12 @@ export default function App() {
       }
       setConfigs((prev) => {
         const fromSt = prev.find((s) => s.id === fromStationId);
-        if (!fromSt) return prev;
+        const toSt = prev.find((s) => s.id === toStationId);
+        if (!fromSt || !toSt) return prev;
+        const dstCheck = side === 'left' ? toSt.leftSubtasks : toSt.rightSubtasks;
+        if (settingsRef.current.peakBalancingMode && dstCheck.length >= 1) {
+          return prev;
+        }
         const src = side === 'left' ? fromSt.leftSubtasks : fromSt.rightSubtasks;
         const moved = src.find((s) => s.id === subtaskId);
         if (!moved || moved.lockedToStation) return prev;
@@ -594,6 +609,7 @@ export default function App() {
     (name: string, zone: string) => {
       const nextNum = configsRef.current.length + 1;
       const uid = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const singleSubtaskOnly = Boolean(settingsRef.current.peakBalancingMode);
       const newStation = syncStationFromSubtasks({
         id: nextNum,
         code: `E${String(nextNum).padStart(2, '0')}`,
@@ -603,34 +619,52 @@ export default function App() {
         rightTask: '',
         leftTimeSec: 24,
         rightTimeSec: 24,
-        leftSubtasks: [
-          {
-            id: `sub-new-${uid}-l1`,
-            name: 'Operación lado izquierdo',
-            timeSec: 14,
-            canSwitchSide: true,
-          },
-          {
-            id: `sub-new-${uid}-l2`,
-            name: 'Verificación de par izquierdo',
-            timeSec: 10,
-            canSwitchSide: true,
-          },
-        ],
-        rightSubtasks: [
-          {
-            id: `sub-new-${uid}-r1`,
-            name: 'Operación lado derecho',
-            timeSec: 14,
-            canSwitchSide: true,
-          },
-          {
-            id: `sub-new-${uid}-r2`,
-            name: 'Verificación de par derecho',
-            timeSec: 10,
-            canSwitchSide: true,
-          },
-        ],
+        leftSubtasks: singleSubtaskOnly
+          ? [
+              {
+                id: `sub-new-${uid}-l1`,
+                name: 'Operación lado izquierdo',
+                timeSec: 24,
+                canSwitchSide: true,
+              },
+            ]
+          : [
+              {
+                id: `sub-new-${uid}-l1`,
+                name: 'Operación lado izquierdo',
+                timeSec: 14,
+                canSwitchSide: true,
+              },
+              {
+                id: `sub-new-${uid}-l2`,
+                name: 'Verificación de par izquierdo',
+                timeSec: 10,
+                canSwitchSide: true,
+              },
+            ],
+        rightSubtasks: singleSubtaskOnly
+          ? [
+              {
+                id: `sub-new-${uid}-r1`,
+                name: 'Operación lado derecho',
+                timeSec: 24,
+                canSwitchSide: true,
+              },
+            ]
+          : [
+              {
+                id: `sub-new-${uid}-r1`,
+                name: 'Operación lado derecho',
+                timeSec: 14,
+                canSwitchSide: true,
+              },
+              {
+                id: `sub-new-${uid}-r2`,
+                name: 'Verificación de par derecho',
+                timeSec: 10,
+                canSwitchSide: true,
+              },
+            ],
         leftEfficiency: 1,
         rightEfficiency: 1,
         kaizenBoost: false,
@@ -694,6 +728,19 @@ export default function App() {
     setPreviousConfigsSnapshot(null);
     setAppliedOptimizerPlan(null);
   }, [previousConfigsSnapshot]);
+
+  const handleTogglePeakBalancing = useCallback((enabled: boolean) => {
+    setSettings((prev) => ({ ...prev, peakBalancingMode: enabled }));
+    if (enabled) {
+      const consolidated = consolidateStationsToSingleSubtask(
+        configsRef.current
+      );
+      setConfigs(consolidated);
+      setSimState((prev) => reconcileSimulationStations(prev, consolidated));
+      setPreviousConfigsSnapshot(null);
+      setAppliedOptimizerPlan(null);
+    }
+  }, []);
 
   const liveThroughputPerHour = useMemo(() => {
     if (simState.recentCompletions.length < 2) {
@@ -1464,6 +1511,8 @@ export default function App() {
                 onMoveSubtaskStation={handleMoveSubtaskStation}
                 onAddStation={handleAddStation}
                 onDeleteStation={handleDeleteStation}
+                peakBalancingMode={Boolean(settings.peakBalancingMode)}
+                onTogglePeakBalancing={handleTogglePeakBalancing}
               />
             )}
 
@@ -1517,6 +1566,8 @@ export default function App() {
             onMoveSubtaskStation={handleMoveSubtaskStation}
             onAddStation={handleAddStation}
             onDeleteStation={handleDeleteStation}
+            peakBalancingMode={Boolean(settings.peakBalancingMode)}
+            onTogglePeakBalancing={handleTogglePeakBalancing}
           />
         )}
           </>

@@ -141,6 +141,8 @@ interface ResultingSideColumnProps {
   wasEmptyBefore: boolean;
   stationHasChanges: boolean;
   sameSideBeforeIds: Set<string>;
+  sameSideBeforeSeconds: Map<string, number>;
+  sameSideBeforeNames: Map<string, string>;
   oppositeSideBeforeIds: Set<string>;
   incomingEntries: CardMoveEntry[];
   internalEntries: CardMoveEntry[];
@@ -156,11 +158,14 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
   wasEmptyBefore,
   stationHasChanges,
   sameSideBeforeIds,
+  sameSideBeforeSeconds,
+  sameSideBeforeNames,
   oppositeSideBeforeIds,
   incomingEntries,
   internalEntries,
 }) => {
   const overTakt = totalEffectiveSec > taktTimeSec + 0.05;
+  const sideIncomingEntries = incomingEntries.filter((e) => e.toSide === side);
 
   const findIncomingMeta = (subName: string) =>
     incomingEntries.find(
@@ -249,6 +254,12 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
                 ? findInternalMeta(sub.name)
                 : undefined;
 
+            const beforeSec = sameSideBeforeSeconds.get(sub.id);
+            const inPlaceDeltaSec =
+              beforeSec !== undefined ? sub.timeSec - beforeSec : 0;
+            const gainedTimeInPlace = stationHasChanges && inPlaceDeltaSec > 0;
+            const splitTimeInPlace = stationHasChanges && inPlaceDeltaSec < 0;
+
             const isArrivedFromNeighbor =
               stationHasChanges &&
               (Boolean(incomingMeta) ||
@@ -256,64 +267,134 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
             const isMovedInsideStation =
               stationHasChanges && (switchedSide || Boolean(internalMeta));
 
-            return (
-              <li
-                key={sub.id}
-                className={`rounded border px-1.5 py-1 text-[10px] leading-snug print:text-[9px] ${
-                  isArrivedFromNeighbor
-                    ? 'border-emerald-300 bg-emerald-50/85 text-emerald-950'
-                    : isMovedInsideStation
-                      ? 'border-indigo-300 bg-indigo-50/80 text-indigo-950'
-                      : stationHasChanges
-                        ? 'border-slate-200/85 bg-white text-slate-800'
-                        : 'border-slate-200/70 bg-white/85 text-slate-600'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-1.5">
-                  <span className="min-w-0 flex-1 break-words font-medium">
-                    {sub.lockedToStation && (
-                      <Lock
-                        className="mr-1 -mt-0.5 inline-block h-2.5 w-2.5 text-amber-700"
-                        aria-label="Bloqueada en estación"
-                      />
-                    )}
-                    {sub.name}
-                  </span>
-                  <span className="shrink-0 font-mono text-[9.5px] font-semibold text-slate-700 tabular-nums print:text-[8.5px]">
-                    {sub.timeSec}s
-                  </span>
-                </div>
+            const sideIncomingPeers = Array.from(
+              new Set(
+                sideIncomingEntries
+                  .map((e) => e.peerCode)
+                  .filter((code): code is string => Boolean(code))
+              )
+            ).join(', ');
 
-                {(isArrivedFromNeighbor || isMovedInsideStation) && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[8.5px] font-semibold">
-                    {isArrivedFromNeighbor && (
-                      <span className="rounded bg-emerald-700 px-1 py-[1px] text-white">
-                        + Recibida
-                        {incomingMeta?.peerCode
-                          ? ` de ${incomingMeta.peerCode}`
-                          : ''}
-                        {incomingMeta
-                          ? ` (#${String(incomingMeta.stepNum).padStart(2, '0')})`
-                          : ''}
-                      </span>
-                    )}
-                    {incomingMeta?.fillsEmpty && (
-                      <span className="rounded bg-emerald-100 px-1 py-[1px] text-emerald-900">
-                        Rellena vacío
-                      </span>
-                    )}
-                    {isMovedInsideStation && (
-                      <span className="inline-flex items-center gap-0.5 rounded bg-indigo-700 px-1 py-[1px] text-white">
-                        <ArrowLeftRight className="h-2.5 w-2.5" />
-                        De {side === 'left' ? 'Der' : 'Izq'}
-                        {internalMeta
-                          ? ` (#${String(internalMeta.stepNum).padStart(2, '0')})`
-                          : ''}
-                      </span>
-                    )}
+            const sideIncomingSum = sideIncomingEntries.reduce(
+              (sum, e) => sum + e.secondsMoved,
+              0
+            );
+            const splitAsSeparateTransferBoxes =
+              gainedTimeInPlace &&
+              beforeSec !== undefined &&
+              sideIncomingEntries.length > 0 &&
+              sideIncomingSum === inPlaceDeltaSec;
+
+            const displayedSubTimeSec = splitAsSeparateTransferBoxes
+              ? beforeSec
+              : sub.timeSec;
+            const displayedSubName = splitAsSeparateTransferBoxes
+              ? sameSideBeforeNames.get(sub.id) ?? sub.name
+              : sub.name;
+
+            return (
+              <React.Fragment key={sub.id}>
+                <li
+                  className={`rounded border px-1.5 py-1 text-[10px] leading-snug print:text-[9px] ${
+                    isArrivedFromNeighbor ||
+                    (gainedTimeInPlace && !splitAsSeparateTransferBoxes)
+                      ? 'border-emerald-300 bg-emerald-50/85 text-emerald-950'
+                      : splitTimeInPlace
+                        ? 'border-amber-300 bg-amber-50/60 text-slate-900'
+                        : isMovedInsideStation
+                          ? 'border-indigo-300 bg-indigo-50/80 text-indigo-950'
+                          : stationHasChanges
+                            ? 'border-slate-200/85 bg-white text-slate-800'
+                            : 'border-slate-200/70 bg-white/85 text-slate-600'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-1.5">
+                    <span className="min-w-0 flex-1 break-words font-medium">
+                      {sub.lockedToStation && (
+                        <Lock
+                          className="mr-1 -mt-0.5 inline-block h-2.5 w-2.5 text-amber-700"
+                          aria-label="Bloqueada en estación"
+                        />
+                      )}
+                      {displayedSubName}
+                    </span>
+                    <span className="shrink-0 font-mono text-[9.5px] font-semibold text-slate-700 tabular-nums print:text-[8.5px]">
+                      {displayedSubTimeSec}s
+                    </span>
                   </div>
-                )}
-              </li>
+
+                  {(isArrivedFromNeighbor ||
+                    isMovedInsideStation ||
+                    (gainedTimeInPlace && !splitAsSeparateTransferBoxes) ||
+                    splitTimeInPlace) && (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[8.5px] font-semibold">
+                      {isArrivedFromNeighbor && (
+                        <span className="rounded bg-emerald-700 px-1 py-[1px] text-white">
+                          + Recibida
+                          {incomingMeta?.peerCode
+                            ? ` de ${incomingMeta.peerCode}`
+                            : ''}
+                          {incomingMeta
+                            ? ` (#${String(incomingMeta.stepNum).padStart(2, '0')})`
+                            : ''}
+                        </span>
+                      )}
+                      {!isArrivedFromNeighbor &&
+                        gainedTimeInPlace &&
+                        !splitAsSeparateTransferBoxes && (
+                          <span className="rounded bg-emerald-700 px-1 py-[1px] text-white">
+                            + Excedente recibido (+{inPlaceDeltaSec}s)
+                            {sideIncomingPeers ? ` de ${sideIncomingPeers}` : ''}
+                          </span>
+                        )}
+                      {splitTimeInPlace && (
+                        <span className="rounded bg-amber-700 px-1 py-[1px] text-white">
+                          Excedente cedido ({inPlaceDeltaSec}s)
+                        </span>
+                      )}
+                      {incomingMeta?.fillsEmpty && (
+                        <span className="rounded bg-emerald-100 px-1 py-[1px] text-emerald-900">
+                          Rellena vacío
+                        </span>
+                      )}
+                      {isMovedInsideStation && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-indigo-700 px-1 py-[1px] text-white">
+                          <ArrowLeftRight className="h-2.5 w-2.5" />
+                          De {side === 'left' ? 'Der' : 'Izq'}
+                          {internalMeta
+                            ? ` (#${String(internalMeta.stepNum).padStart(2, '0')})`
+                            : ''}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </li>
+
+                {splitAsSeparateTransferBoxes &&
+                  sideIncomingEntries.map((entry) => (
+                    <li
+                      key={`${sub.id}-recuadrito-${entry.id}`}
+                      className="rounded border border-emerald-400 border-l-[3px] border-l-emerald-600 bg-emerald-50 px-1.5 py-1 text-[10px] leading-snug text-emerald-950 shadow-2xs print:text-[9px]"
+                    >
+                      <div className="flex items-start justify-between gap-1.5">
+                        <span className="min-w-0 flex-1 break-words font-semibold">
+                          {entry.id.startsWith('peak-merge-')
+                            ? `Integrar de ${entry.peerCode ?? ''}: ${entry.subtaskName}`
+                            : entry.subtaskName}
+                        </span>
+                        <span className="shrink-0 font-mono text-[9.5px] font-bold text-emerald-800 tabular-nums print:text-[8.5px]">
+                          +{entry.secondsMoved}s
+                        </span>
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[8.5px] font-semibold">
+                        <span className="rounded bg-emerald-700 px-1 py-[1px] text-white">
+                          + Excedente recibido de {entry.peerCode ?? ''} (#
+                          {String(entry.stepNum).padStart(2, '0')})
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+              </React.Fragment>
             );
           })}
         </ul>
@@ -490,10 +571,18 @@ export const ReportOptimizerCardsPage: React.FC<
 
       let configDiffers = false;
       if (beforeCfg && afterCfg) {
-        const beforeL = beforeCfg.leftSubtasks.map((s) => s.id).join('|');
-        const afterL = afterCfg.leftSubtasks.map((s) => s.id).join('|');
-        const beforeR = beforeCfg.rightSubtasks.map((s) => s.id).join('|');
-        const afterR = afterCfg.rightSubtasks.map((s) => s.id).join('|');
+        const beforeL = beforeCfg.leftSubtasks
+          .map((s) => `${s.id}:${s.timeSec}`)
+          .join('|');
+        const afterL = afterCfg.leftSubtasks
+          .map((s) => `${s.id}:${s.timeSec}`)
+          .join('|');
+        const beforeR = beforeCfg.rightSubtasks
+          .map((s) => `${s.id}:${s.timeSec}`)
+          .join('|');
+        const afterR = afterCfg.rightSubtasks
+          .map((s) => `${s.id}:${s.timeSec}`)
+          .join('|');
         configDiffers = beforeL !== afterL || beforeR !== afterR;
       }
 
@@ -697,6 +786,18 @@ export const ReportOptimizerCardsPage: React.FC<
           );
           const rightBeforeIds = new Set(
             (card.beforeConfig?.rightSubtasks ?? []).map((s) => s.id)
+          );
+          const leftBeforeSeconds = new Map(
+            (card.beforeConfig?.leftSubtasks ?? []).map((s) => [s.id, s.timeSec])
+          );
+          const rightBeforeSeconds = new Map(
+            (card.beforeConfig?.rightSubtasks ?? []).map((s) => [s.id, s.timeSec])
+          );
+          const leftBeforeNames = new Map(
+            (card.beforeConfig?.leftSubtasks ?? []).map((s) => [s.id, s.name])
+          );
+          const rightBeforeNames = new Map(
+            (card.beforeConfig?.rightSubtasks ?? []).map((s) => [s.id, s.name])
           );
 
           const incomingEntries = card.entries.filter(
@@ -962,6 +1063,8 @@ export const ReportOptimizerCardsPage: React.FC<
                       }
                       stationHasChanges={card.hasChanges}
                       sameSideBeforeIds={leftBeforeIds}
+                      sameSideBeforeSeconds={leftBeforeSeconds}
+                      sameSideBeforeNames={leftBeforeNames}
                       oppositeSideBeforeIds={rightBeforeIds}
                       incomingEntries={incomingEntries}
                       internalEntries={internalEntries}
@@ -981,6 +1084,8 @@ export const ReportOptimizerCardsPage: React.FC<
                       }
                       stationHasChanges={card.hasChanges}
                       sameSideBeforeIds={rightBeforeIds}
+                      sameSideBeforeSeconds={rightBeforeSeconds}
+                      sameSideBeforeNames={rightBeforeNames}
                       oppositeSideBeforeIds={leftBeforeIds}
                       incomingEntries={incomingEntries}
                       internalEntries={internalEntries}

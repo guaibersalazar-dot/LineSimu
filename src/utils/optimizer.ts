@@ -1,4 +1,8 @@
-import { syncStationFromSubtasks } from '../data/stations';
+import {
+  consolidateStationsToSingleSubtask,
+  sumSubtasks,
+  syncStationFromSubtasks,
+} from '../data/stations';
 import {
   OptimizationMove,
   OptimizationPlan,
@@ -39,6 +43,364 @@ function getSubtaskEffectiveSec(
   return sub.timeSec * STANDARD_ALLOWANCE_FACTOR;
 }
 
+function getSideSubtasks(
+  station: StationConfig,
+  side: 'left' | 'right'
+): Subtask[] {
+  return side === 'left' ? station.leftSubtasks : station.rightSubtasks;
+}
+
+function getSideBaseSeconds(
+  station: StationConfig,
+  side: 'left' | 'right'
+): number {
+  return sumSubtasks(getSideSubtasks(station, side));
+}
+
+function isSideLocked(
+  station: StationConfig,
+  side: 'left' | 'right'
+): boolean {
+  return getSideSubtasks(station, side).some((s) => Boolean(s.lockedToStation));
+}
+
+/**
+ * Peak-Based Line Balancing Optimizer (Single Subtask per Side Mode):
+ * Strictly keeps <= 1 subtask per station side and works SAME-SIDE ONLY (Izq->Izq, Der->Der).
+ * 1. Adjacent Same-Side Consolidation: Checks if strictly adjacent same-side stations
+ *    (i and i+1, unlocked) fit completely inside each other without exceeding Takt Time.
+ * 2. Sequential Forward Excess Transfer: For any station i exceeding Takt Time on a side,
+ *    passes excess to the next station on the same side (i + 1) up to Takt capacity,
+ *    counting it in station i + 1's time and labeling the move "Pasar actividad de X seg de la estación A a la estación B".
+ * 3. Nearest Forward Empty Station & Continuation Chain: If station i STILL exceeds Takt Time
+ *    because station i + 1 couldn't receive it (all), searches strictly FORWARD (idx > i) for the
+ *    nearest empty station on the same side (or appends a new empty station at the end of the line).
+ *    When the overflow fills that station (or uses a continuation station), labels it
+ *    "Continuación de ensamble de la estación X (Y seg)", repeating until no station exceeds Takt Time.
+ */
+function buildPeakOptimizationPlan(
+  currentStations: StationConfig[],
+  settings: SimulationSettings
+): OptimizationPlan {
+  const beforeAnalytics = computeLineAnalytics(currentStations, settings);
+  const working = consolidateStationsToSingleSubtask(
+    currentStations.map(cloneStation)
+  );
+  const moves: OptimizationMove[] = [];
+
+  const targetAssemblyCap = Math.max(
+    1,
+    settings.taktTimeSec - getEffectiveTransferSec(settings.transferTimeSec)
+  );
+  const maxBaseCap = Math.max(
+    1,
+    Math.floor((targetAssemblyCap + 0.01) / STANDARD_ALLOWANCE_FACTOR)
+  );
+
+  let stepCounter = 0;
+
+  // Step 1: Strictly adjacent same-side consolidation (never jump distant stations like E18 -> E02)
+  const runAdjacentSameSideConsolidation = () => {
+    for (let pass = 0; pass < 30; pass++) {
+      let bestPair: {
+        side: 'left' | 'right';
+        donorIdx: number;
+        hostIdx: number;
+        score: [number, number];
+      } | null = null;
+
+      for (const side of ['left', 'right'] as const) {
+        for (let donorIdx = 0; donorIdx < working.length; donorIdx++) {
+          const donor = working[donorIdx];
+          const donorBase = getSideBaseSeconds(donor, side);
+          if (donorBase <= 0 || donorBase > maxBaseCap || isSideLocked(donor, side)) {
+            continue;
+          }
+
+          for (const hostIdx of [donorIdx + 1, donorIdx - 1]) {
+            if (hostIdx < 0 || hostIdx >= working.length) continue;
+            const host = working[hostIdx];
+            const hostBase = getSideBaseSeconds(host, side);
+            if (hostBase <= 0) continue;
+            if (hostBase + donorBase > maxBaseCap) continue;
+
+            // Prefer folding forward (donorIdx -> donorIdx + 1) and smaller stations into larger hosts
+            const directionScore = hostIdx > donorIdx ? 0 : 1;
+            const sizeScore = (hostBase >= donorBase ? 0 : 1) * 1000 + donorBase;
+            const score: [number, number] = [directionScore, sizeScore];
+
+            if (
+              !bestPair ||
+              score[0] < bestPair.score[0] ||
+              (score[0] === bestPair.score[0] && score[1] < bestPair.score[1])
+            ) {
+              bestPair = { side, donorIdx, hostIdx, score };
+            }
+          }
+        }
+      }
+
+      if (!bestPair) break;
+
+      const { side, donorIdx, hostIdx } = bestPair;
+      const donor = working[donorIdx];
+      const host = working[hostIdx];
+      const donorList = getSideSubtasks(donor, side);
+      const hostList = getSideSubtasks(host, side);
+      const donorSub = donorList[0];
+      const hostSub = hostList[0];
+      if (!donorSub || !hostSub) break;
+
+      const donorBase = donorSub.timeSec;
+      hostSub.name = `${hostSub.name} · ${donorSub.name}`;
+      hostSub.timeSec = hostSub.timeSec + donorBase;
+      hostSub.lockedToStation = Boolean(
+        hostSub.lockedToStation || donorSub.lockedToStation
+      );
+      hostSub.canSwitchSide = Boolean(
+        hostSub.canSwitchSide && donorSub.canSwitchSide
+      );
+
+      if (side === 'left') {
+        donor.leftSubtasks = [];
+      } else {
+        donor.rightSubtasks = [];
+      }
+
+      working[donorIdx] = syncStationFromSubtasks(donor);
+      working[hostIdx] = syncStationFromSubtasks(host);
+
+      const sideLabel = side === 'left' ? 'izquierdo' : 'derecho';
+      moves.push({
+        id: `peak-merge-${donor.id}-${host.id}-${side}-${++stepCounter}`,
+        type: 'transfer_adjacent',
+        stationId: donor.id,
+        targetStationId: host.id,
+        fromSide: side,
+        toSide: side,
+        subtaskName: donorSub.name,
+        secondsMoved: donorBase,
+        impactSec: Number((donorBase * STANDARD_ALLOWANCE_FACTOR).toFixed(1)),
+        description: `Integrar operación "${donorSub.name}" (${donorBase} segundos) de la estación ${donor.id} (${donor.code}), lado ${sideLabel}, dentro de la estación ${host.id} (${host.code}), lado ${sideLabel}, sin superar el Takt Time.`,
+      });
+    }
+  };
+
+  runAdjacentSameSideConsolidation();
+
+  // Helper to transfer `giveSec` from `originIdx` to `targetIdx` on `side`
+  const applyPeakExcessTransfer = (
+    originIdx: number,
+    targetIdx: number,
+    side: 'left' | 'right',
+    giveSec: number,
+    labelText: string,
+    isContinuationStation: boolean
+  ): number => {
+    if (giveSec <= 0) return 0;
+    const originSt = working[originIdx];
+    const targetSt = working[targetIdx];
+    const originList = getSideSubtasks(originSt, side);
+    if (originList.length === 0) return 0;
+    const originSub = originList[0];
+    if (originSub.timeSec <= 1) return 0;
+
+    const actualGive = Math.min(giveSec, originSub.timeSec - 1);
+    if (actualGive <= 0) return 0;
+
+    originSub.timeSec -= actualGive;
+
+    const targetList = getSideSubtasks(targetSt, side);
+    if (targetList.length === 0) {
+      targetList.push({
+        id: `peak-${isContinuationStation ? 'cont' : 'excess'}-${originSt.id}-to-${targetSt.id}-${side}-${++stepCounter}`,
+        name: labelText,
+        timeSec: actualGive,
+        canSwitchSide: false,
+        lockedToStation: false,
+      });
+    } else {
+      targetList[0].timeSec += actualGive;
+    }
+
+    working[originIdx] = syncStationFromSubtasks(originSt);
+    working[targetIdx] = syncStationFromSubtasks(targetSt);
+
+    const sideLabel = side === 'left' ? 'izquierdo' : 'derecho';
+    moves.push({
+      id: `peak-xfer-${originSt.id}-${targetSt.id}-${side}-${++stepCounter}`,
+      type: 'transfer_adjacent',
+      stationId: originSt.id,
+      targetStationId: targetSt.id,
+      fromSide: side,
+      toSide: side,
+      subtaskName: labelText,
+      secondsMoved: actualGive,
+      impactSec: Number((actualGive * STANDARD_ALLOWANCE_FACTOR).toFixed(1)),
+      description: `${labelText} (lado ${sideLabel}).`,
+    });
+
+    return actualGive;
+  };
+
+  // Step 2 & Step 3: Process peaks sequentially from start to end of the original line
+  const MAX_STATIONS = 60;
+  const originalCount = working.length;
+  const continuationParentByStationId = new Map<number, number>();
+  const continuationCountByOriginId = new Map<number, number>();
+
+  for (let i = 0; i < originalCount; i++) {
+    for (const side of ['left', 'right'] as const) {
+      const initSt = working[i];
+      const initBase = getSideBaseSeconds(initSt, side);
+      if (initBase <= maxBaseCap || initBase <= 1 || isSideLocked(initSt, side)) {
+        continue;
+      }
+
+      // Step 2: Try passing excess to the immediate next station on the same side (i -> i + 1)
+      const nextIdx = i + 1;
+      if (nextIdx < working.length) {
+        const currentBase = getSideBaseSeconds(working[i], side);
+        const remainingExcess = Math.min(currentBase - maxBaseCap, currentBase - 1);
+        const nextBase = getSideBaseSeconds(working[nextIdx], side);
+        const availNext = Math.max(0, maxBaseCap - nextBase);
+
+        if (remainingExcess > 0 && availNext > 0) {
+          const giveSec = Math.min(remainingExcess, availNext);
+          const nextSt = working[nextIdx];
+          const fillsEmptyNext = nextBase === 0 && giveSec >= maxBaseCap;
+          const label = fillsEmptyNext
+            ? `Continuación de ensamble de la estación ${working[i].id} (${giveSec} seg)`
+            : `Pasar actividad de ${giveSec} seg de la estación ${working[i].id} a la estación ${nextSt.id}`;
+
+          applyPeakExcessTransfer(i, nextIdx, side, giveSec, label, fillsEmptyNext);
+        }
+      }
+
+      // Step 3: If STILL exceeding Takt Time, place remaining excess into nearest FORWARD empty station
+      // on the same side (or create new empty station(s) at the end), repeating ("y así sucesivamente")
+      let safety = 0;
+      let usedFullContinuation = false;
+
+      while (safety < 25) {
+        safety++;
+        const st = working[i];
+        const stBase = getSideBaseSeconds(st, side);
+        if (stBase <= maxBaseCap || stBase <= 1 || isSideLocked(st, side)) {
+          break;
+        }
+
+        const remainingExcess = Math.min(stBase - maxBaseCap, stBase - 1);
+        const giveSec = Math.min(remainingExcess, maxBaseCap);
+        if (giveSec <= 0) break;
+
+        // 1) Nearest forward station (idx > i) already created for this origin with this side empty
+        let targetIdx = working.findIndex(
+          (cand, idx) =>
+            idx > i &&
+            continuationParentByStationId.get(cand.id) === st.id &&
+            getSideBaseSeconds(cand, side) === 0
+        );
+
+        // 2) Nearest forward station (idx > i) whose same side is empty (0 s), strictly downstream
+        let createdNewStation = false;
+        if (targetIdx < 0) {
+          targetIdx = working.findIndex(
+            (cand, idx) => idx > i && getSideBaseSeconds(cand, side) === 0
+          );
+
+          if (targetIdx >= 0) {
+            const targetCand = working[targetIdx];
+            const bothSidesEmpty =
+              targetCand.leftSubtasks.length === 0 &&
+              targetCand.rightSubtasks.length === 0;
+            if (bothSidesEmpty && (giveSec >= maxBaseCap || usedFullContinuation)) {
+              const count = (continuationCountByOriginId.get(st.id) ?? 0) + 1;
+              continuationCountByOriginId.set(st.id, count);
+              const suffix = count > 1 ? ` (${count})` : '';
+              working[targetIdx] = syncStationFromSubtasks({
+                ...targetCand,
+                name: `Continuación de ensamble Estación ${st.id}${suffix}`,
+                zone: st.zone,
+              });
+              continuationParentByStationId.set(targetCand.id, st.id);
+            }
+          }
+        }
+
+        // 3) If no forward empty same-side station exists, append a new empty station at the end of the line
+        if (targetIdx < 0) {
+          if (working.length >= MAX_STATIONS) break;
+          createdNewStation = true;
+          const newId = working.length + 1;
+          const newCode = `E${String(newId).padStart(2, '0')}`;
+          const count = (continuationCountByOriginId.get(st.id) ?? 0) + 1;
+          continuationCountByOriginId.set(st.id, count);
+          const suffix = count > 1 ? ` (${count})` : '';
+          const contStationName = `Continuación de ensamble Estación ${st.id}${suffix}`;
+          const newStation = syncStationFromSubtasks({
+            id: newId,
+            code: newCode,
+            name: contStationName,
+            zone: st.zone,
+            leftTask: '',
+            rightTask: '',
+            leftTimeSec: 0,
+            rightTimeSec: 0,
+            leftSubtasks: [],
+            rightSubtasks: [],
+            leftEfficiency: 1,
+            rightEfficiency: 1,
+            kaizenBoost: false,
+          });
+          working.push(newStation);
+          targetIdx = working.length - 1;
+          continuationParentByStationId.set(newStation.id, st.id);
+
+          moves.push({
+            id: `create-cont-${st.id}-${newId}-${++stepCounter}`,
+            type: 'create_station',
+            stationId: newId,
+            secondsMoved: 0,
+            impactSec: 0,
+            description: `Crear estación vacía ${newId} (${newCode}: "${contStationName}") para continuar el ensamble de la estación ${st.id} sin superar el Takt Time (${settings.taktTimeSec} segundos).`,
+          });
+        }
+
+        const fillsStation = giveSec >= maxBaseCap;
+        if (fillsStation) {
+          usedFullContinuation = true;
+        }
+        const isContinuation =
+          fillsStation || usedFullContinuation || createdNewStation;
+        const targetSt = working[targetIdx];
+        const label = isContinuation
+          ? `Continuación de ensamble de la estación ${st.id} (${giveSec} seg)`
+          : `Pasar actividad de ${giveSec} seg de la estación ${st.id} a la estación ${targetSt.id}`;
+
+        const moved = applyPeakExcessTransfer(
+          i,
+          targetIdx,
+          side,
+          giveSec,
+          label,
+          isContinuation
+        );
+        if (moved <= 0) break;
+      }
+    }
+  }
+
+  const afterAnalytics = computeLineAnalytics(working, settings);
+
+  return {
+    moves,
+    proposedStations: working,
+    beforeAnalytics,
+    afterAnalytics,
+  };
+}
+
 /**
  * Discrete Subtask-Based Line Balancing Optimizer:
  * 0. Empty Side Fill: when a station has 0 subtasks on a side ("sin 1 operador"),
@@ -58,6 +420,10 @@ export function buildBottleneckOptimizationPlan(
   currentStations: StationConfig[],
   settings: SimulationSettings
 ): OptimizationPlan {
+  if (settings.peakBalancingMode) {
+    return buildPeakOptimizationPlan(currentStations, settings);
+  }
+
   const beforeAnalytics = computeLineAnalytics(currentStations, settings);
   const working = currentStations.map(cloneStation);
   const moves: OptimizationMove[] = [];

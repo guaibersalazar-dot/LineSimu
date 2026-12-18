@@ -108,6 +108,56 @@ export function ensureStationSubtasks(station: StationConfig): StationConfig {
   });
 }
 
+function consolidateSideSubtasks(
+  subtasks: Subtask[],
+  stationId: number,
+  side: 'left' | 'right',
+  fallbackLabel: string
+): Subtask[] {
+  if (subtasks.length <= 1) {
+    return subtasks.map((s) => ({ ...s }));
+  }
+  const totalSec = Math.max(1, sumSubtasks(subtasks));
+  const combinedName =
+    subtasks
+      .map((s) => s.name.trim())
+      .filter(Boolean)
+      .join(' · ') || fallbackLabel;
+  const anyLocked = subtasks.some((s) => Boolean(s.lockedToStation));
+  const allSwitchable = subtasks.every((s) => Boolean(s.canSwitchSide));
+  return [
+    {
+      id: subtasks[0].id || `peak-s${stationId}-${side}`,
+      name: combinedName,
+      timeSec: totalSec,
+      canSwitchSide: allSwitchable,
+      lockedToStation: anyLocked,
+    },
+  ];
+}
+
+export function consolidateStationsToSingleSubtask(
+  stations: StationConfig[]
+): StationConfig[] {
+  return stations.map((st) =>
+    syncStationFromSubtasks({
+      ...st,
+      leftSubtasks: consolidateSideSubtasks(
+        st.leftSubtasks,
+        st.id,
+        'left',
+        `Operación ${st.code} Izq`
+      ),
+      rightSubtasks: consolidateSideSubtasks(
+        st.rightSubtasks,
+        st.id,
+        'right',
+        `Operación ${st.code} Der`
+      ),
+    })
+  );
+}
+
 const RAW_BASE_STATIONS: StationConfig[] = [
   {
     id: 1,
@@ -583,6 +633,7 @@ export const DEFAULT_SETTINGS: SimulationSettings = {
   speedMultiplier: 4,
   stochasticVariability: false,
   preloadedLine: false,
+  peakBalancingMode: false,
 };
 
 export interface PresetScenario {

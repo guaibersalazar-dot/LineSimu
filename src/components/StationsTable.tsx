@@ -53,6 +53,8 @@ interface StationsTableProps {
   onZoneFilterChange?: (zone: string) => void;
   search?: string;
   onSearchChange?: (query: string) => void;
+  peakBalancingMode?: boolean;
+  onTogglePeakBalancing?: (enabled: boolean) => void;
 }
 
 export const StationsTable: React.FC<StationsTableProps> = ({
@@ -73,6 +75,8 @@ export const StationsTable: React.FC<StationsTableProps> = ({
   onZoneFilterChange,
   search: controlledSearch,
   onSearchChange,
+  peakBalancingMode = false,
+  onTogglePeakBalancing,
 }) => {
   const [newStationName, setNewStationName] = useState('');
   const [newStationZone, setNewStationZone] = useState(DEFAULT_ZONES[0]);
@@ -155,8 +159,20 @@ export const StationsTable: React.FC<StationsTableProps> = ({
     ? globalAddStationId
     : (configs[0]?.id ?? 1);
 
+  const effectiveGlobalAddStation =
+    configs.find((c) => c.id === effectiveGlobalAddStationId) ?? configs[0];
+
+  const globalTargetSideOccupied = Boolean(
+    peakBalancingMode &&
+      effectiveGlobalAddStation &&
+      (globalAddSide === 'left'
+        ? effectiveGlobalAddStation.leftSubtasks.length
+        : effectiveGlobalAddStation.rightSubtasks.length) >= 1
+  );
+
   const handleAddLeft = (e: React.FormEvent) => {
     e.preventDefault();
+    if (peakBalancingMode && selectedStation.leftSubtasks.length >= 1) return;
     const trimmed = newLeftName.trim();
     if (!trimmed) return;
     onAddSubtask(
@@ -175,6 +191,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
   const handleAddRight = (e: React.FormEvent) => {
     e.preventDefault();
+    if (peakBalancingMode && selectedStation.rightSubtasks.length >= 1) return;
     const trimmed = newRightName.trim();
     if (!trimmed) return;
     onAddSubtask(
@@ -193,6 +210,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
   const handleGlobalAdd = (e: React.FormEvent) => {
     e.preventDefault();
+    if (globalTargetSideOccupied) return;
     const trimmed = globalAddName.trim();
     if (!trimmed) return;
     onAddSubtask(
@@ -246,6 +264,29 @@ export const StationsTable: React.FC<StationsTableProps> = ({
     totalSec: number
   ) => {
     const isLeft = side === 'left';
+    const sideLimitReached = Boolean(peakBalancingMode && subtasks.length >= 1);
+    const oppositeList = isLeft
+      ? selectedStation.rightSubtasks
+      : selectedStation.leftSubtasks;
+    const oppositeSideOccupied = Boolean(
+      peakBalancingMode && oppositeList.length >= 1
+    );
+    const selectedIdx = configs.findIndex((c) => c.id === selectedStation.id);
+    const prevStation = selectedIdx > 0 ? configs[selectedIdx - 1] : undefined;
+    const nextStation =
+      selectedIdx >= 0 && selectedIdx < configs.length - 1
+        ? configs[selectedIdx + 1]
+        : undefined;
+    const prevSideOccupied = Boolean(
+      peakBalancingMode &&
+        prevStation &&
+        (isLeft ? prevStation.leftSubtasks.length : prevStation.rightSubtasks.length) >= 1
+    );
+    const nextSideOccupied = Boolean(
+      peakBalancingMode &&
+        nextStation &&
+        (isLeft ? nextStation.leftSubtasks.length : nextStation.rightSubtasks.length) >= 1
+    );
     const nameVal = isLeft ? newLeftName : newRightName;
     const secVal = isLeft ? newLeftSec : newRightSec;
     const canSwitchVal = isLeft ? newLeftCanSwitch : newRightCanSwitch;
@@ -349,13 +390,19 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={180}
+                  max={peakBalancingMode ? Math.max(360, sub.timeSec) : 180}
                   value={sub.timeSec}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const maxAllowed = peakBalancingMode
+                      ? Math.max(360, sub.timeSec)
+                      : 180;
                     onUpdateSubtask(selectedStation.id, side, sub.id, {
-                      timeSec: Math.max(1, Math.min(180, Number(e.target.value) || 1)),
-                    })
-                  }
+                      timeSec: Math.max(
+                        1,
+                        Math.min(maxAllowed, Number(e.target.value) || 1)
+                      ),
+                    });
+                  }}
                   aria-label={`Duración de ${sub.name} en segundos`}
                   className="w-14 rounded border border-slate-200 px-1 py-0.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
                 />
@@ -363,14 +410,16 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
                 <button
                   type="button"
-                  disabled={!sub.canSwitchSide}
+                  disabled={!sub.canSwitchSide || oppositeSideOccupied}
                   onClick={() =>
                     onMoveSubtaskSide(selectedStation.id, side, sub.id)
                   }
                   title={
-                    !sub.canSwitchSide
-                      ? 'Casilla L↔R deshabilitada: esta operación no puede cambiar de lado'
-                      : `Mover al lado ${isLeft ? 'derecho' : 'izquierdo'}`
+                    oppositeSideOccupied
+                      ? 'Balanceo por Picos: el lado opuesto ya tiene su subtarea asignada'
+                      : !sub.canSwitchSide
+                        ? 'Casilla L↔R deshabilitada: esta operación no puede cambiar de lado'
+                        : `Mover al lado ${isLeft ? 'derecho' : 'izquierdo'}`
                   }
                   aria-label={`Mover ${sub.name} al lado ${isLeft ? 'derecho' : 'izquierdo'}`}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-sky-700 disabled:cursor-not-allowed disabled:opacity-35"
@@ -380,7 +429,11 @@ export const StationsTable: React.FC<StationsTableProps> = ({
 
                 <button
                   type="button"
-                  disabled={selectedStation.id <= 1 || Boolean(sub.lockedToStation)}
+                  disabled={
+                    selectedStation.id <= 1 ||
+                    Boolean(sub.lockedToStation) ||
+                    prevSideOccupied
+                  }
                   onClick={() =>
                     onMoveSubtaskStation(
                       selectedStation.id,
@@ -392,7 +445,9 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   title={
                     sub.lockedToStation
                       ? 'Bloqueo activo: esta subtarea solo se puede hacer en esta estación'
-                      : `Mover a E${String(selectedStation.id - 1).padStart(2, '0')}`
+                      : prevSideOccupied
+                        ? `Balanceo por Picos: E${String(selectedStation.id - 1).padStart(2, '0')} ya tiene subtarea en este lado`
+                        : `Mover a E${String(selectedStation.id - 1).padStart(2, '0')}`
                   }
                   aria-label={`Mover ${sub.name} a estación anterior`}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
@@ -404,7 +459,8 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   type="button"
                   disabled={
                     selectedStation.id >= configs.length ||
-                    Boolean(sub.lockedToStation)
+                    Boolean(sub.lockedToStation) ||
+                    nextSideOccupied
                   }
                   onClick={() =>
                     onMoveSubtaskStation(
@@ -417,7 +473,9 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   title={
                     sub.lockedToStation
                       ? 'Bloqueo activo: esta subtarea solo se puede hacer en esta estación'
-                      : `Mover a E${String(selectedStation.id + 1).padStart(2, '0')}`
+                      : nextSideOccupied
+                        ? `Balanceo por Picos: E${String(selectedStation.id + 1).padStart(2, '0')} ya tiene subtarea en este lado`
+                        : `Mover a E${String(selectedStation.id + 1).padStart(2, '0')}`
                   }
                   aria-label={`Mover ${sub.name} a estación siguiente`}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-35"
@@ -441,65 +499,71 @@ export const StationsTable: React.FC<StationsTableProps> = ({
           )}
         </div>
 
-        {/* Add Subtask Form */}
-        <form
-          onSubmit={isLeft ? handleAddLeft : handleAddRight}
-          className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2.5"
-        >
-          <input
-            type="text"
-            value={nameVal}
-            onChange={(e) => setNameVal(e.target.value)}
-            placeholder={`Nueva subtarea lado ${isLeft ? 'izquierdo' : 'derecho'}...`}
-            className="h-8 min-w-[140px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
-          />
-          <label
-            title="Habilitar cambio de lado izquierdo/derecho"
-            className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
+        {/* Add Subtask Form (disabled when Balanceo por Picos already has 1 subtask on this side) */}
+        {sideLimitReached ? (
+          <div className="mt-3 rounded-md border border-sky-200 bg-sky-50/70 px-3 py-2 text-[11px] font-medium text-sky-900">
+            Balanceo por Picos activo: solo se permite 1 subtarea por lado (no se pueden añadir más).
+          </div>
+        ) : (
+          <form
+            onSubmit={isLeft ? handleAddLeft : handleAddRight}
+            className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2.5"
           >
             <input
-              type="checkbox"
-              checked={canSwitchVal}
-              onChange={(e) => setCanSwitchVal(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
+              type="text"
+              value={nameVal}
+              onChange={(e) => setNameVal(e.target.value)}
+              placeholder={`Nueva subtarea lado ${isLeft ? 'izquierdo' : 'derecho'}...`}
+              className="h-8 min-w-[140px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-sky-600 focus:outline-none"
             />
-            <span>L↔R</span>
-          </label>
-          <label
-            title="Bloquear esta subtarea en la estación actual para que no pueda moverse entre estaciones adyacentes"
-            className={`flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs ${
-              lockedVal
-                ? 'border-amber-300 bg-amber-50 font-medium text-amber-800'
-                : 'border-slate-200 bg-white text-slate-700'
-            }`}
-          >
+            <label
+              title="Habilitar cambio de lado izquierdo/derecho"
+              className="flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
+            >
+              <input
+                type="checkbox"
+                checked={canSwitchVal}
+                onChange={(e) => setCanSwitchVal(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
+              />
+              <span>L↔R</span>
+            </label>
+            <label
+              title="Bloquear esta subtarea en la estación actual para que no pueda moverse entre estaciones adyacentes"
+              className={`flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-xs ${
+                lockedVal
+                  ? 'border-amber-300 bg-amber-50 font-medium text-amber-800'
+                  : 'border-slate-200 bg-white text-slate-700'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={lockedVal}
+                onChange={(e) => setLockedVal(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
+              />
+              <Lock className="h-3 w-3 shrink-0" />
+              <span>Bloqueo</span>
+            </label>
             <input
-              type="checkbox"
-              checked={lockedVal}
-              onChange={(e) => setLockedVal(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
+              type="number"
+              min={1}
+              max={180}
+              value={secVal}
+              onChange={(e) => setSecVal(Number(e.target.value))}
+              aria-label="Segundos nueva subtarea"
+              className="h-8 w-14 rounded-md border border-slate-200 bg-white px-2 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
             />
-            <Lock className="h-3 w-3 shrink-0" />
-            <span>Bloqueo</span>
-          </label>
-          <input
-            type="number"
-            min={1}
-            max={180}
-            value={secVal}
-            onChange={(e) => setSecVal(Number(e.target.value))}
-            aria-label="Segundos nueva subtarea"
-            className="h-8 w-14 rounded-md border border-slate-200 bg-white px-2 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={!nameVal.trim()}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Añadir
-          </button>
-        </form>
+            <button
+              type="submit"
+              disabled={!nameVal.trim()}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Añadir
+            </button>
+          </form>
+        )}
       </div>
     );
   };
@@ -528,6 +592,25 @@ export const StationsTable: React.FC<StationsTableProps> = ({
               </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {onTogglePeakBalancing && (
+              <label
+                title="Al activar Balanceo por Picos cada lado se consolida en 1 sola subtarea (sin añadir más) y el optimizador nivela picos e integra estaciones del mismo lado sin superar el Takt Time"
+                className={`flex h-8 cursor-pointer items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                  peakBalancingMode
+                    ? 'border-sky-600 bg-sky-50 text-sky-900'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(peakBalancingMode)}
+                  onChange={(e) => onTogglePeakBalancing(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-sky-700 focus:ring-sky-600"
+                />
+                <span>Balanceo por Picos</span>
+              </label>
+            )}
+
             <div className="flex flex-wrap items-center gap-1 rounded-lg bg-slate-100 p-1">
               {activeZonesInUse.map((z) => (
                 <button
@@ -776,10 +859,15 @@ export const StationsTable: React.FC<StationsTableProps> = ({
       {showSubtasks && (
       <div className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-3">
-          <div>
+          <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-base font-semibold text-slate-900">
               Desglose de Subtareas
             </h3>
+            {peakBalancingMode && (
+              <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-900">
+                Modo Balanceo por Picos · Máx. 1 subtarea por lado
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -896,14 +984,20 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                 <input
                   type="text"
                   value={globalAddName}
+                  disabled={globalTargetSideOccupied}
                   onChange={(e) => setGlobalAddName(e.target.value)}
-                  placeholder="Nombre de subtarea..."
-                  className="h-8 w-44 rounded-md border border-slate-200 px-2.5 text-xs text-slate-800"
+                  placeholder={
+                    globalTargetSideOccupied
+                      ? 'Máx. 1 subtarea por lado (Balanceo por Picos)'
+                      : 'Nombre de subtarea...'
+                  }
+                  className="h-8 w-44 rounded-md border border-slate-200 px-2.5 text-xs text-slate-800 disabled:bg-slate-100 disabled:text-slate-400"
                 />
                 <label className="flex h-8 cursor-pointer items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700">
                   <input
                     type="checkbox"
                     checked={globalAddCanSwitch}
+                    disabled={globalTargetSideOccupied}
                     onChange={(e) => setGlobalAddCanSwitch(e.target.checked)}
                     className="h-3.5 w-3.5 rounded border-slate-300 text-sky-600 focus:ring-sky-600"
                   />
@@ -920,6 +1014,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   <input
                     type="checkbox"
                     checked={globalAddLocked}
+                    disabled={globalTargetSideOccupied}
                     onChange={(e) => setGlobalAddLocked(e.target.checked)}
                     className="h-3.5 w-3.5 rounded border-slate-300 text-amber-600 focus:ring-amber-600"
                   />
@@ -931,13 +1026,19 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                   min={1}
                   max={180}
                   value={globalAddSec}
+                  disabled={globalTargetSideOccupied}
                   onChange={(e) => setGlobalAddSec(Number(e.target.value))}
                   aria-label="Duración en segundos"
-                  className="h-8 w-14 rounded-md border border-slate-200 px-2 text-right font-mono text-xs text-slate-900 tabular-nums"
+                  className="h-8 w-14 rounded-md border border-slate-200 px-2 text-right font-mono text-xs text-slate-900 tabular-nums disabled:bg-slate-100 disabled:text-slate-400"
                 />
                 <button
                   type="submit"
-                  disabled={!globalAddName.trim()}
+                  disabled={!globalAddName.trim() || globalTargetSideOccupied}
+                  title={
+                    globalTargetSideOccupied
+                      ? 'Balanceo por Picos activo: este lado ya tiene su subtarea asignada'
+                      : 'Añadir subtarea'
+                  }
                   className="flex h-8 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-40"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -1036,16 +1137,26 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           <input
                             type="number"
                             min={1}
-                            max={180}
+                            max={
+                              peakBalancingMode
+                                ? Math.max(360, subtask.timeSec)
+                                : 180
+                            }
                             value={subtask.timeSec}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const maxAllowed = peakBalancingMode
+                                ? Math.max(360, subtask.timeSec)
+                                : 180;
                               onUpdateSubtask(station.id, side, subtask.id, {
                                 timeSec: Math.max(
                                   1,
-                                  Math.min(180, Number(e.target.value) || 1)
+                                  Math.min(
+                                    maxAllowed,
+                                    Number(e.target.value) || 1
+                                  )
                                 ),
-                              })
-                            }
+                              });
+                            }}
                             className="w-14 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
                           />
                         </td>
@@ -1053,14 +1164,27 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
-                              disabled={!subtask.canSwitchSide}
+                              disabled={
+                                !subtask.canSwitchSide ||
+                                Boolean(
+                                  peakBalancingMode &&
+                                    (side === 'left'
+                                      ? station.rightSubtasks.length
+                                      : station.leftSubtasks.length) >= 1
+                                )
+                              }
                               onClick={() =>
                                 onMoveSubtaskSide(station.id, side, subtask.id)
                               }
                               title={
-                                !subtask.canSwitchSide
-                                  ? 'Casilla L↔R deshabilitada'
-                                  : 'Cambiar de lado'
+                                peakBalancingMode &&
+                                (side === 'left'
+                                  ? station.rightSubtasks.length
+                                  : station.leftSubtasks.length) >= 1
+                                  ? 'Balanceo por Picos: el lado opuesto ya tiene su subtarea asignada'
+                                  : !subtask.canSwitchSide
+                                    ? 'Casilla L↔R deshabilitada'
+                                    : 'Cambiar de lado'
                               }
                               className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-35"
                             >

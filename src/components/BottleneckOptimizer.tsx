@@ -55,10 +55,14 @@ export const BottleneckOptimizer: React.FC<BottleneckOptimizerProps> = ({
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-3">
         <div className="max-w-3xl">
           <h2 className="text-base font-semibold text-slate-900">
-            Optimizador (Balanceo por Subtareas)
+            {settings.peakBalancingMode
+              ? 'Optimizador (Balanceo por Picos)'
+              : 'Optimizador (Balanceo por Subtareas)'}
           </h2>
           <p className="text-xs text-slate-500">
-            Dentro de una misma estación solo cambia entre lado izquierdo y derecho las subtareas habilitadas. Entre estaciones adyacentes solo transfiere subtareas sin Bloqueo al mismo lado (izquierdo con izquierdo y derecho con derecho); si un lado queda vacío (sin operador), corre las operaciones permitidas de la estación siguiente para rellenarlo, y si es necesario para no sobrepasar el Takt Time crea nuevas estaciones al final de la línea.
+            {settings.peakBalancingMode
+              ? 'Trabaja con 1 sola subtarea por lado y siempre en el mismo lado: primero verifica si hay estaciones adyacentes del mismo lado (sin Bloqueo) que quepan dentro de la otra sin superar el Takt Time; luego, si una estación sobrepasa el Takt Time, pasa su excedente a la siguiente estación del mismo lado (Pasar actividad de X seg de la estación A a la estación B); y si esa siguiente estación no lo puede recibir, lo coloca en la estación vacía más próxima adelante en el mismo lado (Continuación de ensamble de la estación X).'
+              : 'Dentro de una misma estación solo cambia entre lado izquierdo y derecho las subtareas habilitadas. Entre estaciones adyacentes solo transfiere subtareas sin Bloqueo al mismo lado (izquierdo con izquierdo y derecho con derecho); si un lado queda vacío (sin operador), corre las operaciones permitidas de la estación siguiente para rellenarlo, y si es necesario para no sobrepasar el Takt Time crea nuevas estaciones al final de la línea.'}
           </p>
         </div>
 

@@ -34,6 +34,7 @@ export interface SimulationSettings {
   speedMultiplier: number;
   stochasticVariability: boolean;
   preloadedLine: boolean;
+  peakBalancingMode?: boolean;
 }
 
 export type OperatorState =

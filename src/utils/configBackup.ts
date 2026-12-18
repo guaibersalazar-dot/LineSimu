@@ -218,6 +218,7 @@ function normalizeSimulationSettings(raw: unknown): SimulationSettings {
     bufferCapacity: 0,
     stochasticVariability: false,
     preloadedLine: false,
+    peakBalancingMode: parseBooleanFlag(obj.peakBalancingMode, false),
   };
 }
 
@@ -402,7 +403,10 @@ export function buildConfigExportPayload(params: {
     exportedAt: new Date().toISOString(),
     activeTab: params.activeTab,
     selectedStationId: params.selectedStationId,
-    settings: params.settings,
+    settings: {
+      ...params.settings,
+      peakBalancingMode: Boolean(params.settings.peakBalancingMode),
+    },
     stations: exportedStations,
     previousConfigsSnapshot: exportedPrevious,
     appliedOptimizerPlan: exportedAppliedPlan,
