@@ -19,7 +19,12 @@ interface ReportOptimizerCardsPageProps {
   taktTimeSec: number;
 }
 
-type CardMoveKind = 'incoming' | 'outgoing' | 'internal' | 'kaizen';
+type CardMoveKind =
+  | 'incoming'
+  | 'outgoing'
+  | 'internal'
+  | 'kaizen'
+  | 'create_station';
 
 interface CardMoveEntry {
   id: string;
@@ -33,10 +38,12 @@ interface CardMoveEntry {
   fillsEmpty: boolean;
 }
 
-interface AffectedStationCardData {
+interface StationCardData {
   stationId: number;
   code: string;
   name: string;
+  hasChanges: boolean;
+  isNewStation: boolean;
   before: StationAnalytics;
   after: StationAnalytics;
   beforeConfig?: StationConfig;
@@ -56,7 +63,7 @@ interface OperatorMiniBarProps {
   hasOperator: boolean;
   maxBarSec: number;
   taktTimeSec: number;
-  phase: 'before' | 'after';
+  phase: 'before' | 'after' | 'unchanged';
   wasEmptyBefore?: boolean;
 }
 
@@ -79,9 +86,11 @@ const OperatorMiniBar: React.FC<OperatorMiniBarProps> = ({
       ? 'bg-rose-500'
       : phase === 'before'
         ? 'bg-slate-400'
-        : wasEmptyBefore
-          ? 'bg-emerald-600'
-          : 'bg-sky-600';
+        : phase === 'unchanged'
+          ? 'bg-slate-500'
+          : wasEmptyBefore
+            ? 'bg-emerald-600'
+            : 'bg-sky-600';
 
   return (
     <div className="flex items-center gap-1.5 text-[10px] leading-none">
@@ -130,6 +139,7 @@ interface ResultingSideColumnProps {
   hasOperator: boolean;
   taktTimeSec: number;
   wasEmptyBefore: boolean;
+  stationHasChanges: boolean;
   sameSideBeforeIds: Set<string>;
   oppositeSideBeforeIds: Set<string>;
   incomingEntries: CardMoveEntry[];
@@ -144,6 +154,7 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
   hasOperator,
   taktTimeSec,
   wasEmptyBefore,
+  stationHasChanges,
   sameSideBeforeIds,
   oppositeSideBeforeIds,
   incomingEntries,
@@ -176,7 +187,9 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
           ? 'border-dashed border-amber-300 bg-amber-50/35'
           : wasEmptyBefore
             ? 'border-emerald-200 bg-emerald-50/25'
-            : 'border-slate-200 bg-slate-50/50'
+            : stationHasChanges
+              ? 'border-slate-200 bg-slate-50/50'
+              : 'border-slate-200/80 bg-white/70'
       }`}
     >
       {/* Side Header */}
@@ -186,9 +199,11 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
             className={`inline-block h-2 w-2 rounded-full ${
               !hasOperator
                 ? 'bg-amber-500'
-                : side === 'left'
-                  ? 'bg-sky-600'
-                  : 'bg-indigo-600'
+                : !stationHasChanges
+                  ? 'bg-slate-400'
+                  : side === 'left'
+                    ? 'bg-sky-600'
+                    : 'bg-indigo-600'
             }`}
           />
           <span className="text-[10.5px] font-bold tracking-wide text-slate-800 uppercase print:text-[9.5px]">
@@ -226,18 +241,20 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
             const stayedSameSide = sameSideBeforeIds.has(sub.id);
             const switchedSide = oppositeSideBeforeIds.has(sub.id);
             const incomingMeta =
-              !stayedSameSide && !switchedSide
+              stationHasChanges && !stayedSameSide && !switchedSide
                 ? findIncomingMeta(sub.name)
                 : undefined;
-            const internalMeta = switchedSide
-              ? findInternalMeta(sub.name)
-              : undefined;
+            const internalMeta =
+              stationHasChanges && switchedSide
+                ? findInternalMeta(sub.name)
+                : undefined;
 
             const isArrivedFromNeighbor =
-              Boolean(incomingMeta) ||
-              (hadOriginInfo && !stayedSameSide && !switchedSide);
+              stationHasChanges &&
+              (Boolean(incomingMeta) ||
+                (hadOriginInfo && !stayedSameSide && !switchedSide));
             const isMovedInsideStation =
-              switchedSide || Boolean(internalMeta);
+              stationHasChanges && (switchedSide || Boolean(internalMeta));
 
             return (
               <li
@@ -247,7 +264,9 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
                     ? 'border-emerald-300 bg-emerald-50/85 text-emerald-950'
                     : isMovedInsideStation
                       ? 'border-indigo-300 bg-indigo-50/80 text-indigo-950'
-                      : 'border-slate-200/85 bg-white text-slate-800'
+                      : stationHasChanges
+                        ? 'border-slate-200/85 bg-white text-slate-800'
+                        : 'border-slate-200/70 bg-white/85 text-slate-600'
                 }`}
               >
                 <div className="flex items-start justify-between gap-1.5">
@@ -273,7 +292,9 @@ const ResultingSideColumn: React.FC<ResultingSideColumnProps> = ({
                         {incomingMeta?.peerCode
                           ? ` de ${incomingMeta.peerCode}`
                           : ''}
-                        {incomingMeta ? ` (#${String(incomingMeta.stepNum).padStart(2, '0')})` : ''}
+                        {incomingMeta
+                          ? ` (#${String(incomingMeta.stepNum).padStart(2, '0')})`
+                          : ''}
                       </span>
                     )}
                     {incomingMeta?.fillsEmpty && (
@@ -332,7 +353,7 @@ export const ReportOptimizerCardsPage: React.FC<
     return { fillEmptyCount, internalCount, balanceTransferCount };
   }, [moves]);
 
-  const { cards, maxBarSec } = useMemo(() => {
+  const { cards, maxBarSec, changedCount, unchangedCount } = useMemo(() => {
     const beforeMap = new Map<number, StationAnalytics>();
     const afterMap = new Map<number, StationAnalytics>();
     beforeAnalytics.stations.forEach((st) => beforeMap.set(st.id, st));
@@ -406,6 +427,20 @@ export const ReportOptimizerCardsPage: React.FC<
         return;
       }
 
+      if (mv.type === 'create_station') {
+        pushEntry(mv.stationId, {
+          id: `${mv.id}-create`,
+          stepNum,
+          kind: 'create_station',
+          subtaskName: cleanName,
+          secondsMoved: mv.secondsMoved,
+          fromSide: mv.fromSide,
+          toSide: mv.toSide,
+          fillsEmpty,
+        });
+        return;
+      }
+
       pushEntry(mv.stationId, {
         id: `${mv.id}-kaizen`,
         stepNum,
@@ -418,18 +453,56 @@ export const ReportOptimizerCardsPage: React.FC<
       });
     });
 
-    // Only stations that actually had changes
-    const affectedIds = Array.from(entriesByStation.keys()).sort(
-      (a, b) => a - b
-    );
+    // Include ALL stations in final order
+    const allStationIds = afterAnalytics.stations
+      .map((s) => s.id)
+      .sort((a, b) => a - b);
 
     let peakSideSec = taktTimeSec * 1.15;
-    const builtCards: AffectedStationCardData[] = [];
+    let changed = 0;
+    let unchanged = 0;
+    const builtCards: StationCardData[] = [];
 
-    for (const stationId of affectedIds) {
-      const before = beforeMap.get(stationId) ?? afterMap.get(stationId);
-      const after = afterMap.get(stationId) ?? beforeMap.get(stationId);
-      if (!before || !after) continue;
+    for (const stationId of allStationIds) {
+      const after = afterMap.get(stationId);
+      if (!after) continue;
+
+      const originalBefore = beforeMap.get(stationId);
+      const isNewStation = !originalBefore;
+      const before: StationAnalytics = originalBefore ?? {
+        ...after,
+        effLeft: 0,
+        effRight: 0,
+        hasLeftOperator: false,
+        hasRightOperator: false,
+        operatorCount: 0,
+        stationCycle: 0,
+        totalStationCycle: 0,
+        imbalanceSec: 0,
+        isBottleneck: false,
+        exceedsTakt: false,
+        utilizationPct: 0,
+      };
+
+      const entries = entriesByStation.get(stationId) ?? [];
+      const beforeCfg = beforeCfgMap.get(stationId);
+      const afterCfg = afterCfgMap.get(stationId);
+
+      let configDiffers = false;
+      if (beforeCfg && afterCfg) {
+        const beforeL = beforeCfg.leftSubtasks.map((s) => s.id).join('|');
+        const afterL = afterCfg.leftSubtasks.map((s) => s.id).join('|');
+        const beforeR = beforeCfg.rightSubtasks.map((s) => s.id).join('|');
+        const afterR = afterCfg.rightSubtasks.map((s) => s.id).join('|');
+        configDiffers = beforeL !== afterL || beforeR !== afterR;
+      }
+
+      const hasChanges = entries.length > 0 || isNewStation || configDiffers;
+      if (hasChanges) {
+        changed += 1;
+      } else {
+        unchanged += 1;
+      }
 
       peakSideSec = Math.max(
         peakSideSec,
@@ -443,17 +516,21 @@ export const ReportOptimizerCardsPage: React.FC<
         stationId,
         code: after.code,
         name: after.name,
+        hasChanges,
+        isNewStation,
         before,
         after,
-        beforeConfig: beforeCfgMap.get(stationId),
-        afterConfig: afterCfgMap.get(stationId),
-        entries: entriesByStation.get(stationId) ?? [],
+        beforeConfig: beforeCfg,
+        afterConfig: afterCfg,
+        entries,
       });
     }
 
     return {
       cards: builtCards,
       maxBarSec: Math.max(10, peakSideSec),
+      changedCount: changed,
+      unchangedCount: unchanged,
     };
   }, [
     beforeAnalytics.stations,
@@ -497,11 +574,12 @@ export const ReportOptimizerCardsPage: React.FC<
                   ? 'Propuesta pendiente'
                   : 'Línea equilibrada'}
             </span>
-            {cards.length > 0 && (
-              <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 print:text-[9px]">
-                Solo estaciones modificadas: {cards.length}
-              </span>
-            )}
+            <span className="rounded border border-sky-300 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-900 print:text-[9px]">
+              Con cambios: {changedCount}
+            </span>
+            <span className="rounded border border-dashed border-slate-300 bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 print:text-[9px]">
+              Sin cambios: {unchangedCount}
+            </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-slate-700 tabular-nums print:text-[10px]">
@@ -542,7 +620,7 @@ export const ReportOptimizerCardsPage: React.FC<
           </div>
         </div>
 
-        {/* Strategy Counts + Subtask Color Legend */}
+        {/* Strategy Counts + Visual Legend (Changed vs Unchanged Cards & Subtasks) */}
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-1.5 text-[10.5px] text-slate-600 print:mt-1 print:pt-1 print:text-[9.5px]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             {moveCategoryCounts.fillEmptyCount > 0 && (
@@ -567,17 +645,21 @@ export const ReportOptimizerCardsPage: React.FC<
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1 font-medium text-sky-900">
+              <span className="inline-block h-2.5 w-3 rounded-[2px] border border-sky-400 border-l-[3px] border-l-sky-600 bg-white" />
+              Estación con cambios
+            </span>
+            <span className="inline-flex items-center gap-1 text-slate-500">
+              <span className="inline-block h-2.5 w-3 rounded-[2px] border border-dashed border-slate-400 bg-slate-100" />
+              Estación sin cambios
+            </span>
             <span className="inline-flex items-center gap-1">
               <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-emerald-400 bg-emerald-100" />
-              Recibida de otra estación
+              Recibida
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-indigo-400 bg-indigo-100" />
-              Movida Izq ↔ Der
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="inline-block h-2.5 w-2.5 rounded-[2px] border border-slate-300 bg-white" />
-              Permanece igual
+              Izq ↔ Der
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="inline-block h-2.5 w-3 rounded-[2px] border border-dashed border-amber-500 bg-amber-50" />
@@ -587,128 +669,190 @@ export const ReportOptimizerCardsPage: React.FC<
         </div>
       </div>
 
-      {/* Modified Stations Cards Grid */}
-      {cards.length === 0 ? (
-        <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-900">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
-          <div>
-            <p className="font-semibold">
-              Línea equilibrada dentro del Takt objetivo ({taktTimeSec} s)
-            </p>
-            <p className="mt-0.5 text-emerald-800/80">
-              No hay estaciones con cambios para mostrar en tarjetas.
-            </p>
-          </div>
+      {moves.length === 0 && (
+        <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 text-xs text-emerald-900 print:px-2.5 print:py-1.5 print:text-[10.5px]">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+          <span>
+            Línea equilibrada dentro del Takt objetivo ({taktTimeSec} s): todas
+            las estaciones mantienen su distribución actual sin cambios
+            pendientes.
+          </span>
         </div>
-      ) : (
-        <div className={`grid gap-3 print:gap-2 ${gridColsClass}`}>
-          {cards.map((card) => {
-            const cycleDelta =
-              card.before.totalStationCycle - card.after.totalStationCycle;
-            const filledEmpty =
-              (!card.before.hasLeftOperator && card.after.hasLeftOperator) ||
-              (!card.before.hasRightOperator && card.after.hasRightOperator);
-            const resolvedOverTakt =
-              card.before.exceedsTakt && !card.after.exceedsTakt;
-            const stillOverTakt = card.after.exceedsTakt;
+      )}
 
-            const leftBeforeIds = new Set(
-              (card.beforeConfig?.leftSubtasks ?? []).map((s) => s.id)
-            );
-            const rightBeforeIds = new Set(
-              (card.beforeConfig?.rightSubtasks ?? []).map((s) => s.id)
-            );
+      {/* All Stations Cards Grid (Modified vs Unmodified visually differentiated) */}
+      <div className={`grid gap-3 print:gap-2 ${gridColsClass}`}>
+        {cards.map((card) => {
+          const cycleDelta =
+            card.before.totalStationCycle - card.after.totalStationCycle;
+          const filledEmpty =
+            (!card.before.hasLeftOperator && card.after.hasLeftOperator) ||
+            (!card.before.hasRightOperator && card.after.hasRightOperator);
+          const resolvedOverTakt =
+            card.before.exceedsTakt && !card.after.exceedsTakt;
+          const stillOverTakt = card.after.exceedsTakt;
 
-            const incomingEntries = card.entries.filter(
-              (e) => e.kind === 'incoming'
-            );
-            const internalEntries = card.entries.filter(
-              (e) => e.kind === 'internal'
-            );
-            const outgoingEntries = card.entries.filter(
-              (e) => e.kind === 'outgoing'
-            );
+          const leftBeforeIds = new Set(
+            (card.beforeConfig?.leftSubtasks ?? []).map((s) => s.id)
+          );
+          const rightBeforeIds = new Set(
+            (card.beforeConfig?.rightSubtasks ?? []).map((s) => s.id)
+          );
 
-            const leftSubtasks = card.afterConfig?.leftSubtasks ?? [];
-            const rightSubtasks = card.afterConfig?.rightSubtasks ?? [];
+          const incomingEntries = card.entries.filter(
+            (e) => e.kind === 'incoming'
+          );
+          const internalEntries = card.entries.filter(
+            (e) => e.kind === 'internal'
+          );
+          const outgoingEntries = card.entries.filter(
+            (e) => e.kind === 'outgoing'
+          );
 
-            return (
-              <article
-                key={card.stationId}
-                className={`flex flex-col justify-between rounded-lg border bg-white p-2.5 shadow-2xs print:break-inside-avoid print:p-2 ${
-                  stillOverTakt
-                    ? 'border-rose-200'
-                    : filledEmpty || resolvedOverTakt
-                      ? 'border-emerald-200'
-                      : 'border-slate-200'
-                }`}
-              >
-                <div>
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-1.5">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold text-slate-900 print:text-[10.5px]">
-                          {card.code}
-                        </span>
-                        <h3 className="truncate text-xs font-semibold text-slate-800 print:text-[10.5px]">
-                          {card.name}
-                        </h3>
-                        {filledEmpty && (
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-800">
-                            Vacío cubierto
-                          </span>
-                        )}
-                        {!filledEmpty && resolvedOverTakt && (
-                          <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-sky-800">
-                            Cumple Takt
-                          </span>
-                        )}
-                        {stillOverTakt && (
-                          <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-rose-800">
-                            &gt; Takt
-                          </span>
-                        )}
-                      </div>
-                    </div>
+          const leftSubtasks = card.afterConfig?.leftSubtasks ?? [];
+          const rightSubtasks = card.afterConfig?.rightSubtasks ?? [];
 
-                    <div className="shrink-0 text-right font-mono leading-tight tabular-nums">
-                      <div className="text-[11px] font-semibold text-slate-900 print:text-[9.5px]">
-                        <span className="text-slate-400">
-                          {card.before.totalStationCycle.toFixed(0)}s
-                        </span>{' '}
-                        →{' '}
-                        <span
-                          className={
-                            stillOverTakt
-                              ? 'text-rose-700'
-                              : card.after.totalStationCycle <= taktTimeSec
-                                ? 'text-emerald-700'
-                                : 'text-slate-900'
-                          }
-                        >
-                          {card.after.totalStationCycle.toFixed(0)}s
-                        </span>
-                      </div>
-                      <div
-                        className={`text-[9.5px] ${
-                          cycleDelta > 0.05
-                            ? 'text-emerald-700'
-                            : cycleDelta < -0.05
-                              ? 'text-sky-700'
-                              : 'text-slate-400'
+          const cardFrameClass = card.hasChanges
+            ? stillOverTakt
+              ? 'border-rose-300 border-l-4 border-l-rose-600 bg-white shadow-xs'
+              : filledEmpty || resolvedOverTakt || card.isNewStation
+                ? 'border-emerald-300 border-l-4 border-l-emerald-600 bg-white shadow-xs'
+                : 'border-sky-300 border-l-4 border-l-sky-600 bg-white shadow-xs'
+            : stillOverTakt
+              ? 'border-dashed border-rose-300 bg-rose-50/25'
+              : 'border-dashed border-slate-300 bg-slate-100/70';
+
+          return (
+            <article
+              key={card.stationId}
+              className={`flex flex-col justify-between rounded-lg border p-2.5 print:break-inside-avoid print:p-2 ${cardFrameClass}`}
+            >
+              <div>
+                {/* Card Header */}
+                <div
+                  className={`flex items-start justify-between gap-2 border-b pb-1.5 ${
+                    card.hasChanges ? 'border-slate-100' : 'border-slate-200/80'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`font-mono text-xs font-bold print:text-[10.5px] ${
+                          card.hasChanges ? 'text-slate-950' : 'text-slate-600'
                         }`}
                       >
-                        {cycleDelta > 0.05
-                          ? `-${cycleDelta.toFixed(0)}s ciclo`
-                          : cycleDelta < -0.05
-                            ? `+${Math.abs(cycleDelta).toFixed(0)}s carga`
-                            : 'Equilibra lados'}
-                      </div>
+                        {card.code}
+                      </span>
+                      <h3
+                        className={`truncate text-xs font-semibold print:text-[10.5px] ${
+                          card.hasChanges ? 'text-slate-800' : 'text-slate-600'
+                        }`}
+                      >
+                        {card.name}
+                      </h3>
+
+                      {card.hasChanges ? (
+                        <>
+                          <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[9px] font-bold text-sky-900">
+                            Con cambios
+                          </span>
+                          {card.isNewStation && (
+                            <span className="rounded bg-emerald-700 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white">
+                              Nueva estación
+                            </span>
+                          )}
+                          {filledEmpty && !card.isNewStation && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-800">
+                              Vacío cubierto
+                            </span>
+                          )}
+                          {!filledEmpty &&
+                            !card.isNewStation &&
+                            resolvedOverTakt && (
+                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-800">
+                                Cumple Takt
+                              </span>
+                            )}
+                          {stillOverTakt && (
+                            <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-rose-800">
+                              &gt; Takt
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-600">
+                            Sin cambios
+                          </span>
+                          {stillOverTakt && (
+                            <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-rose-800">
+                              &gt; Takt
+                            </span>
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
 
-                  {/* Compact Before -> After Balance Bars */}
+                  <div className="shrink-0 text-right font-mono leading-tight tabular-nums">
+                    {card.hasChanges ? (
+                      <>
+                        <div className="text-[11px] font-semibold text-slate-900 print:text-[9.5px]">
+                          <span className="text-slate-400">
+                            {card.isNewStation
+                              ? '0s'
+                              : `${card.before.totalStationCycle.toFixed(0)}s`}
+                          </span>{' '}
+                          →{' '}
+                          <span
+                            className={
+                              stillOverTakt
+                                ? 'text-rose-700'
+                                : card.after.totalStationCycle <= taktTimeSec
+                                  ? 'text-emerald-700'
+                                  : 'text-slate-900'
+                            }
+                          >
+                            {card.after.totalStationCycle.toFixed(0)}s
+                          </span>
+                        </div>
+                        <div
+                          className={`text-[9.5px] ${
+                            cycleDelta > 0.05
+                              ? 'text-emerald-700'
+                              : cycleDelta < -0.05
+                                ? 'text-sky-700'
+                                : 'text-slate-400'
+                          }`}
+                        >
+                          {card.isNewStation
+                            ? 'Estación añadida'
+                            : cycleDelta > 0.05
+                              ? `-${cycleDelta.toFixed(0)}s ciclo`
+                              : cycleDelta < -0.05
+                                ? `+${Math.abs(cycleDelta).toFixed(0)}s carga`
+                                : 'Equilibra lados'}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div
+                          className={`text-[11px] font-semibold print:text-[9.5px] ${
+                            stillOverTakt ? 'text-rose-700' : 'text-slate-700'
+                          }`}
+                        >
+                          {card.after.totalStationCycle.toFixed(1)}s
+                        </div>
+                        <div className="text-[9px] text-slate-500">
+                          Sin cambios
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Balance Bars: Before -> After for modified stations, static summary bar for unmodified */}
+                {card.hasChanges ? (
                   <div className="mt-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded border border-slate-100 bg-slate-50/75 px-2 py-1">
                     <div className="space-y-0.5">
                       <div className="font-mono text-[8px] font-semibold tracking-wide text-slate-500 uppercase">
@@ -764,88 +908,119 @@ export const ReportOptimizerCardsPage: React.FC<
                       />
                     </div>
                   </div>
-
-                  {/* Final State After Optimization: Two Side-by-Side Sections (Izquierda & Derecha) */}
-                  <div className="mt-2">
-                    <div className="mb-1 flex items-center justify-between text-[9.5px] font-semibold tracking-wide text-slate-500 uppercase print:text-[8.5px]">
-                      <span>Estado final implementado (+17% est.)</span>
-                      <span className="font-mono text-slate-600">
-                        Izq {card.after.effLeft.toFixed(1)}s | Der{' '}
-                        {card.after.effRight.toFixed(1)}s
-                      </span>
+                ) : (
+                  <div className="mt-1.5 space-y-0.5 rounded border border-slate-200/80 bg-white/75 px-2 py-1">
+                    <div className="flex items-center justify-between font-mono text-[8px] font-semibold tracking-wide text-slate-500 uppercase">
+                      <span>Sin modificaciones respecto al estado inicial</span>
+                      <span>Takt {taktTimeSec}s</span>
                     </div>
-
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 print:grid-cols-2">
-                      <ResultingSideColumn
-                        side="left"
-                        title="Izquierda"
-                        subtasks={leftSubtasks}
-                        totalEffectiveSec={card.after.effLeft}
-                        hasOperator={card.after.hasLeftOperator}
-                        taktTimeSec={taktTimeSec}
-                        wasEmptyBefore={
-                          !card.before.hasLeftOperator &&
-                          card.after.hasLeftOperator
-                        }
-                        sameSideBeforeIds={leftBeforeIds}
-                        oppositeSideBeforeIds={rightBeforeIds}
-                        incomingEntries={incomingEntries}
-                        internalEntries={internalEntries}
-                      />
-
-                      <ResultingSideColumn
-                        side="right"
-                        title="Derecha"
-                        subtasks={rightSubtasks}
-                        totalEffectiveSec={card.after.effRight}
-                        hasOperator={card.after.hasRightOperator}
-                        taktTimeSec={taktTimeSec}
-                        wasEmptyBefore={
-                          !card.before.hasRightOperator &&
-                          card.after.hasRightOperator
-                        }
-                        sameSideBeforeIds={rightBeforeIds}
-                        oppositeSideBeforeIds={leftBeforeIds}
-                        incomingEntries={incomingEntries}
-                        internalEntries={internalEntries}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Compact Outgoing Summary Footer (if subtasks left this station) */}
-                {outgoingEntries.length > 0 && (
-                  <div className="mt-2 rounded border border-amber-200/80 bg-amber-50/55 px-2 py-1 text-[9.5px] text-amber-950 print:text-[8.5px]">
-                    <span className="font-mono font-semibold text-amber-900">
-                      Salieron de esta estación:
-                    </span>
-                    <ul className="mt-0.5 space-y-0.5">
-                      {outgoingEntries.map((out) => (
-                        <li
-                          key={out.id}
-                          className="flex items-start justify-between gap-1.5"
-                        >
-                          <span className="min-w-0 flex-1 break-words">
-                            <span className="font-mono font-semibold text-amber-800">
-                              #{String(out.stepNum).padStart(2, '0')} (
-                              {sideShort(out.fromSide)} → {out.peerCode}{' '}
-                              {sideShort(out.toSide)}):
-                            </span>{' '}
-                            {out.subtaskName}
-                          </span>
-                          <span className="shrink-0 font-mono font-semibold text-amber-800 tabular-nums">
-                            -{out.secondsMoved}s
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
+                    <OperatorMiniBar
+                      sideLabel="Izq"
+                      seconds={card.after.effLeft}
+                      hasOperator={card.after.hasLeftOperator}
+                      maxBarSec={maxBarSec}
+                      taktTimeSec={taktTimeSec}
+                      phase="unchanged"
+                    />
+                    <OperatorMiniBar
+                      sideLabel="Der"
+                      seconds={card.after.effRight}
+                      hasOperator={card.after.hasRightOperator}
+                      maxBarSec={maxBarSec}
+                      taktTimeSec={taktTimeSec}
+                      phase="unchanged"
+                    />
                   </div>
                 )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+
+                {/* Final State After Optimization: Two Side-by-Side Sections (Izquierda & Derecha) */}
+                <div className="mt-2">
+                  <div className="mb-1 flex items-center justify-between text-[9.5px] font-semibold tracking-wide text-slate-500 uppercase print:text-[8.5px]">
+                    <span>
+                      {card.hasChanges
+                        ? 'Cómo queda (+17% est.)'
+                        : 'Distribución actual (+17% est.)'}
+                    </span>
+                    <span className="font-mono text-slate-600">
+                      Izq {card.after.effLeft.toFixed(1)}s | Der{' '}
+                      {card.after.effRight.toFixed(1)}s
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 print:grid-cols-2">
+                    <ResultingSideColumn
+                      side="left"
+                      title="Izquierda"
+                      subtasks={leftSubtasks}
+                      totalEffectiveSec={card.after.effLeft}
+                      hasOperator={card.after.hasLeftOperator}
+                      taktTimeSec={taktTimeSec}
+                      wasEmptyBefore={
+                        card.hasChanges &&
+                        !card.before.hasLeftOperator &&
+                        card.after.hasLeftOperator
+                      }
+                      stationHasChanges={card.hasChanges}
+                      sameSideBeforeIds={leftBeforeIds}
+                      oppositeSideBeforeIds={rightBeforeIds}
+                      incomingEntries={incomingEntries}
+                      internalEntries={internalEntries}
+                    />
+
+                    <ResultingSideColumn
+                      side="right"
+                      title="Derecha"
+                      subtasks={rightSubtasks}
+                      totalEffectiveSec={card.after.effRight}
+                      hasOperator={card.after.hasRightOperator}
+                      taktTimeSec={taktTimeSec}
+                      wasEmptyBefore={
+                        card.hasChanges &&
+                        !card.before.hasRightOperator &&
+                        card.after.hasRightOperator
+                      }
+                      stationHasChanges={card.hasChanges}
+                      sameSideBeforeIds={rightBeforeIds}
+                      oppositeSideBeforeIds={leftBeforeIds}
+                      incomingEntries={incomingEntries}
+                      internalEntries={internalEntries}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Compact Outgoing Summary Footer (if subtasks left this station) */}
+              {outgoingEntries.length > 0 && (
+                <div className="mt-2 rounded border border-amber-200/80 bg-amber-50/55 px-2 py-1 text-[9.5px] text-amber-950 print:text-[8.5px]">
+                  <span className="font-mono font-semibold text-amber-900">
+                    Salieron de esta estación:
+                  </span>
+                  <ul className="mt-0.5 space-y-0.5">
+                    {outgoingEntries.map((out) => (
+                      <li
+                        key={out.id}
+                        className="flex items-start justify-between gap-1.5"
+                      >
+                        <span className="min-w-0 flex-1 break-words">
+                          <span className="font-mono font-semibold text-amber-800">
+                            #{String(out.stepNum).padStart(2, '0')} (
+                            {sideShort(out.fromSide)} → {out.peerCode}{' '}
+                            {sideShort(out.toSide)}):
+                          </span>{' '}
+                          {out.subtaskName}
+                        </span>
+                        <span className="shrink-0 font-mono font-semibold text-amber-800 tabular-nums">
+                          -{out.secondsMoved}s
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 };

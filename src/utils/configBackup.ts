@@ -8,8 +8,13 @@ import {
   OptimizationPlan,
   SimulationSettings,
   StationConfig,
+  Subtask,
 } from '../types/simulation';
-import { DEFAULT_SETTINGS, ensureStationSubtasks } from '../data/stations';
+import {
+  DEFAULT_SETTINGS,
+  ensureStationSubtasks,
+  syncStationFromSubtasks,
+} from '../data/stations';
 import {
   DEFAULT_PRE_ASSEMBLY_SETTINGS,
   DEFAULT_PRE_ASSEMBLY_STATIONS,
@@ -62,6 +67,75 @@ const VALID_TABS: AppWorkspaceTab[] = [
   'report',
 ];
 
+function parseBooleanFlag(value: unknown, fallback: boolean): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1') return true;
+    if (normalized === 'false' || normalized === '0') return false;
+  }
+  return fallback;
+}
+
+function serializeSubtaskForBackup(sub: Subtask): Subtask {
+  return {
+    id: sub.id,
+    name: sub.name,
+    timeSec: Math.max(1, Math.round(Number(sub.timeSec) || 1)),
+    canSwitchSide: Boolean(sub.canSwitchSide),
+    lockedToStation: Boolean(sub.lockedToStation),
+  };
+}
+
+function serializeStationsForBackup(stations: StationConfig[]): StationConfig[] {
+  return stations.map((st) =>
+    syncStationFromSubtasks({
+      ...st,
+      leftSubtasks: st.leftSubtasks.map(serializeSubtaskForBackup),
+      rightSubtasks: st.rightSubtasks.map(serializeSubtaskForBackup),
+    })
+  );
+}
+
+function serializePreStationsForBackup(
+  stations: PreAssemblyStation[]
+): PreAssemblyStation[] {
+  return stations.map((st) => ({
+    id: st.id,
+    code: st.code,
+    name: st.name,
+    timePerUnitSec: Math.max(1, Number(st.timePerUnitSec) || 60),
+    assignedPeople: Math.max(1, Math.round(Number(st.assignedPeople) || 1)),
+    isSymmetric: Boolean(st.isSymmetric),
+  }));
+}
+
+function normalizeSubtasksArray(
+  raw: unknown,
+  stationId: number,
+  side: 'left' | 'right'
+): Subtask[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.map((item, idx) => {
+    const obj =
+      item && typeof item === 'object' ? (item as Partial<Subtask>) : {};
+    return {
+      id:
+        typeof obj.id === 'string' && obj.id.trim()
+          ? obj.id
+          : `s${stationId}-${side === 'left' ? 'l' : 'r'}-${idx + 1}`,
+      name:
+        typeof obj.name === 'string'
+          ? obj.name
+          : `Subtarea ${idx + 1}`,
+      timeSec: Math.max(1, Math.round(Number(obj.timeSec) || 1)),
+      canSwitchSide: parseBooleanFlag(obj.canSwitchSide, true),
+      lockedToStation: parseBooleanFlag(obj.lockedToStation, false),
+    };
+  });
+}
+
 function renumberStationsList(list: StationConfig[]): StationConfig[] {
   return list.map((st, idx) => ({
     ...st,
@@ -78,8 +152,19 @@ function normalizeStationsList(raw: unknown): StationConfig[] | null {
         item && typeof item === 'object'
           ? (item as Partial<StationConfig>)
           : {};
+      const stationId = typeof obj.id === 'number' ? obj.id : idx + 1;
+      const leftSubtasks = normalizeSubtasksArray(
+        obj.leftSubtasks,
+        stationId,
+        'left'
+      );
+      const rightSubtasks = normalizeSubtasksArray(
+        obj.rightSubtasks,
+        stationId,
+        'right'
+      );
       const base: StationConfig = {
-        id: typeof obj.id === 'number' ? obj.id : idx + 1,
+        id: stationId,
         code:
           typeof obj.code === 'string' && obj.code.trim()
             ? obj.code
@@ -96,12 +181,10 @@ function normalizeStationsList(raw: unknown): StationConfig[] | null {
         rightTask: typeof obj.rightTask === 'string' ? obj.rightTask : '',
         leftTimeSec: Math.max(0, Number(obj.leftTimeSec) || 0),
         rightTimeSec: Math.max(0, Number(obj.rightTimeSec) || 0),
-        leftSubtasks: Array.isArray(obj.leftSubtasks)
-          ? obj.leftSubtasks
-          : (undefined as unknown as StationConfig['leftSubtasks']),
-        rightSubtasks: Array.isArray(obj.rightSubtasks)
-          ? obj.rightSubtasks
-          : (undefined as unknown as StationConfig['rightSubtasks']),
+        leftSubtasks:
+          leftSubtasks ?? (undefined as unknown as StationConfig['leftSubtasks']),
+        rightSubtasks:
+          rightSubtasks ?? (undefined as unknown as StationConfig['rightSubtasks']),
         leftEfficiency: 1,
         rightEfficiency: 1,
         kaizenBoost: false,
@@ -163,7 +246,7 @@ function normalizePreStations(raw: unknown): PreAssemblyStation[] | null {
         1,
         Math.round(Number(obj.assignedPeople) || 1)
       ),
-      isSymmetric: Boolean(obj.isSymmetric),
+      isSymmetric: parseBooleanFlag(obj.isSymmetric, false),
     };
   });
 }
@@ -225,6 +308,7 @@ function normalizePreAppliedSummary(
       deltaPeople: Number(chg?.deltaPeople) || 0,
       beforeEstimatedSec: Math.max(0, Number(chg?.beforeEstimatedSec) || 0),
       afterEstimatedSec: Math.max(0, Number(chg?.afterEstimatedSec) || 0),
+      isSymmetric: parseBooleanFlag(chg?.isSymmetric, false),
     })),
   };
 }
@@ -298,6 +382,20 @@ export function buildConfigExportPayload(params: {
   preSettings: PreAssemblySettings;
   preAppliedSummary: AppliedPreAssemblySummary | null;
 }): ProloginConfigSnapshot {
+  const exportedStations = serializeStationsForBackup(params.stations);
+  const exportedPrevious = params.previousConfigsSnapshot
+    ? serializeStationsForBackup(params.previousConfigsSnapshot)
+    : null;
+  const exportedAppliedPlan = params.appliedOptimizerPlan
+    ? {
+        ...params.appliedOptimizerPlan,
+        proposedStations: serializeStationsForBackup(
+          params.appliedOptimizerPlan.proposedStations
+        ),
+      }
+    : null;
+  const exportedPreStations = serializePreStationsForBackup(params.preStations);
+
   return {
     app: 'Prologin',
     version: 1,
@@ -305,12 +403,12 @@ export function buildConfigExportPayload(params: {
     activeTab: params.activeTab,
     selectedStationId: params.selectedStationId,
     settings: params.settings,
-    stations: params.stations,
-    previousConfigsSnapshot: params.previousConfigsSnapshot,
-    appliedOptimizerPlan: params.appliedOptimizerPlan,
+    stations: exportedStations,
+    previousConfigsSnapshot: exportedPrevious,
+    appliedOptimizerPlan: exportedAppliedPlan,
     preAssembly: {
       settings: params.preSettings,
-      stations: params.preStations,
+      stations: exportedPreStations,
       appliedSummary: params.preAppliedSummary,
     },
   };

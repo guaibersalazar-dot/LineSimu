@@ -126,6 +126,7 @@ export const PreAssemblyWorkspace: React.FC<PreAssemblyWorkspaceProps> = ({
         deltaPeople: ev.requiredPeople - ev.assignedPeople,
         beforeEstimatedSec: ev.estimatedTotalSec,
         afterEstimatedSec,
+        isSymmetric: Boolean(st.isSymmetric),
       });
       return { ...st, assignedPeople: ev.requiredPeople };
     });

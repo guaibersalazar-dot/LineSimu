@@ -69,6 +69,7 @@ export interface AppliedPreAssemblyChange {
   deltaPeople: number;
   beforeEstimatedSec: number;
   afterEstimatedSec: number;
+  isSymmetric?: boolean;
 }
 
 export interface AppliedPreAssemblySummary {

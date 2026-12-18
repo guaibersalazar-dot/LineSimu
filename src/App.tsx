@@ -353,7 +353,7 @@ export default function App() {
     downloadConfigJson(payload);
     setConfigNotice({
       type: 'success',
-      message: `Configuración exportada (${configs.length} estaciones principales, ${preStations.length} de Pre-Ensamble y resultados).`,
+      message: `Configuración exportada (${configs.length} estaciones con validaciones de bloqueo y cambio de lado, ${preStations.length} de Pre-Ensamble con simetría y resultados).`,
     });
   }, [
     activeTab,
