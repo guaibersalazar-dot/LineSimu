@@ -163,7 +163,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
       selectedStation.id,
       'left',
       trimmed,
-      Math.max(1, Math.min(60, Number(newLeftSec) || 1)),
+      Math.max(1, Math.min(120, Number(newLeftSec) || 1)),
       newLeftCanSwitch,
       newLeftLocked
     );
@@ -181,7 +181,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
       selectedStation.id,
       'right',
       trimmed,
-      Math.max(1, Math.min(60, Number(newRightSec) || 1)),
+      Math.max(1, Math.min(120, Number(newRightSec) || 1)),
       newRightCanSwitch,
       newRightLocked
     );
@@ -199,7 +199,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
       effectiveGlobalAddStationId,
       globalAddSide,
       trimmed,
-      Math.max(1, Math.min(60, Number(globalAddSec) || 1)),
+      Math.max(1, Math.min(120, Number(globalAddSec) || 1)),
       globalAddCanSwitch,
       globalAddLocked
     );
@@ -349,15 +349,15 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={60}
+                  max={120}
                   value={sub.timeSec}
                   onChange={(e) =>
                     onUpdateSubtask(selectedStation.id, side, sub.id, {
-                      timeSec: Math.max(1, Math.min(60, Number(e.target.value) || 1)),
+                      timeSec: Math.max(1, Math.min(120, Number(e.target.value) || 1)),
                     })
                   }
                   aria-label={`Duración de ${sub.name} en segundos`}
-                  className="w-12 rounded border border-slate-200 px-1 py-0.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
+                  className="w-14 rounded border border-slate-200 px-1 py-0.5 text-right font-mono text-xs text-slate-900 tabular-nums focus:border-sky-600 focus:outline-none"
                 />
                 <span className="font-mono text-[11px] text-slate-400">s</span>
 
@@ -485,7 +485,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
           <input
             type="number"
             min={1}
-            max={60}
+            max={120}
             value={secVal}
             onChange={(e) => setSecVal(Number(e.target.value))}
             aria-label="Segundos nueva subtarea"
@@ -929,7 +929,7 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                 <input
                   type="number"
                   min={1}
-                  max={60}
+                  max={120}
                   value={globalAddSec}
                   onChange={(e) => setGlobalAddSec(Number(e.target.value))}
                   aria-label="Duración en segundos"
@@ -1036,13 +1036,13 @@ export const StationsTable: React.FC<StationsTableProps> = ({
                           <input
                             type="number"
                             min={1}
-                            max={60}
+                            max={120}
                             value={subtask.timeSec}
                             onChange={(e) =>
                               onUpdateSubtask(station.id, side, subtask.id, {
                                 timeSec: Math.max(
                                   1,
-                                  Math.min(60, Number(e.target.value) || 1)
+                                  Math.min(120, Number(e.target.value) || 1)
                                 ),
                               })
                             }
